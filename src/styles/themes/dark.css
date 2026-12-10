@@ -1,0 +1,42 @@
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-background: #080d18;
+  --color-background-secondary: #0f172a;
+  --color-surface: #131e30;
+  --color-surface-elevated: #1b2940;
+
+  --color-primary: #38bdf8;
+  --color-secondary: #818cf8;
+  --color-innovation: #2dd4bf;
+
+  --color-text-primary: #f1f5f9;
+  --color-text-secondary: #b4c0d3;
+  --color-text-muted: #94a3b8;
+
+  --color-border: #29374d;
+
+  --color-success: #4ade80;
+  --color-warning: #fbbf24;
+  --color-error: #f87171;
+  --color-on-primary: #080d18;
+
+  --color-overlay: rgb(0 0 0 / 65%);
+
+  --shadow-sm: 0 4px 12px rgb(0 0 0 / 15%);
+  --shadow-md: 0 12px 32px rgb(0 0 0 / 25%);
+  --shadow-lg: 0 24px 64px rgb(0 0 0 / 35%);
+
+  --gradient-primary: linear-gradient(
+    135deg,
+    #38bdf8,
+    #818cf8
+  );
+
+  --gradient-innovation: linear-gradient(
+    135deg,
+    #38bdf8,
+    #2dd4bf
+  );
+}

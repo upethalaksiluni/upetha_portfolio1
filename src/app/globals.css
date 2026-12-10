@@ -1,13 +1,48 @@
+/* =========================================
+   FOUNDATION
+   ========================================= */
+
 @import "../styles/base/reset.css";
 @import "../styles/base/tokens.css";
+
+/* =========================================
+   THEME SYSTEM
+   ========================================= */
 
 @import "../styles/themes/dark.css";
 @import "../styles/themes/light.css";
 
+/* =========================================
+   BASE STYLES
+   ========================================= */
+
 @import "../styles/base/typography.css";
 @import "../styles/base/layout.css";
 
-@import "../styles/animations/keyframes.css";
+/* =========================================
+   REUSABLE COMPONENTS
+   ========================================= */
 
+@import "../styles/components/buttons.css";
+@import "../styles/components/cards.css";
+
+/* =========================================
+   ANIMATION SYSTEM
+   ========================================= */
+
+@import "../styles/animations/keyframes.css";
+@import "../styles/animations/transitions.css";
+
+/* =========================================
+   GLOBAL UTILITIES
+   ========================================= */
+
+@import "../styles/utilities/spacing.css";
+@import "../styles/utilities/visual.css";
 @import "../styles/utilities/responsive.css";
+
+/* =========================================
+   ACCESSIBILITY OVERRIDES
+   ========================================= */
+
 @import "../styles/utilities/accessibility.css";

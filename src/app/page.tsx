@@ -1,5 +1,11 @@
-import { Code2, Terminal } from "lucide-react";
+import {
+  Code2,
+  Terminal,
+} from "lucide-react";
+
 import { FaGithub } from "react-icons/fa6";
+
+import ThemeSwitcher from "@/components/ui/ThemeSwitcher";
 
 export default function HomePage() {
   return (
@@ -15,7 +21,11 @@ export default function HomePage() {
         />
 
         <div className="status-label">
-          <Terminal size={16} aria-hidden="true" />
+          <Terminal
+            size={16}
+            aria-hidden="true"
+          />
+
           Engineering Intelligence
         </div>
 
@@ -43,9 +53,23 @@ export default function HomePage() {
             target="_blank"
             rel="noopener noreferrer"
           >
-            <FaGithub size={20} aria-hidden="true" />
+            <FaGithub
+              size={20}
+              aria-hidden="true"
+            />
+
             GitHub Profile
           </a>
+        </div>
+
+        <div className="divider" />
+
+        <div className="stack-sm">
+          <span className="technical-label">
+            Theme System
+          </span>
+
+          <ThemeSwitcher />
         </div>
 
         <small className="status-label">

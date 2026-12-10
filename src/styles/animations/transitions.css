@@ -1,0 +1,103 @@
+@keyframes portfolio-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes portfolio-slide-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes portfolio-slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-scale-in {
+  animation:
+    portfolio-scale-in
+    var(--duration-enter)
+    var(--ease-enter)
+    both;
+}
+
+.animate-slide-in-left {
+  animation:
+    portfolio-slide-in-left
+    var(--duration-enter)
+    var(--ease-enter)
+    both;
+}
+
+.animate-slide-in-right {
+  animation:
+    portfolio-slide-in-right
+    var(--duration-enter)
+    var(--ease-enter)
+    both;
+}
+
+.transition-transform {
+  transition:
+    transform
+    var(--duration-normal)
+    var(--ease-enter);
+}
+
+.transition-colors {
+  transition:
+    color var(--duration-normal)
+      var(--ease-standard),
+    background-color var(--duration-normal)
+      var(--ease-standard),
+    border-color var(--duration-normal)
+      var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hover-lift {
+    transition:
+      transform
+      var(--duration-normal)
+      var(--ease-enter);
+  }
+
+  .hover-lift:hover {
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hover-lift:hover {
+    transform: none;
+  }
+
+  .card-interactive:hover {
+    transform: none;
+  }
+
+  .button-primary:hover {
+    transform: none;
+  }
+}

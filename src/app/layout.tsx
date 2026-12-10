@@ -1,33 +1,38 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
-import ThemeProvider from "@/components/providers/ThemeProvider";
+import AppShell from "@/components/layout/AppShell";
 
-import {
-  THEME_CONFIG,
-  THEME_INITIALIZATION_SCRIPT,
-} from "@/config/theme.config";
+import ThemeProvider from "@/components/providers/ThemeProvider";
+import NavigationProvider from "@/components/providers/NavigationProvider";
+
+import { SITE_CONFIG } from "@/config/site.config";
+import { NAVIGATION_CONFIG } from "@/config/navigation.config";
+
+import { THEME_CONFIG, THEME_INITIALIZATION_SCRIPT } from "@/config/theme.config";
 
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "Upetha Laksiluni | Software Engineer",
-    template: "%s | Upetha Laksiluni",
+    default: SITE_CONFIG.metadata.defaultTitle,
+
+    template: SITE_CONFIG.metadata.titleTemplate,
   },
 
-  description:
-    "Professional portfolio of Upetha Laksiluni, featuring software engineering, full-stack development, backend systems, research and technology innovation.",
+  description: SITE_CONFIG.identity.description,
 
-  applicationName: "Upetha Laksiluni Portfolio",
+  applicationName: SITE_CONFIG.application.name,
 
   authors: [
     {
-      name: "Upetha Laksiluni",
+      name: SITE_CONFIG.identity.name,
     },
   ],
 
-  creator: "Upetha Laksiluni",
+  creator: SITE_CONFIG.identity.name,
+
+  keywords: [...SITE_CONFIG.metadata.keywords],
 
   robots: {
     index: false,
@@ -36,19 +41,15 @@ export const metadata: Metadata = {
 };
 
 interface RootLayoutProps {
-  children: ReactNode;
+  readonly children: ReactNode;
 }
 
-export default function RootLayout({
-  children,
-}: Readonly<RootLayoutProps>) {
+export default function RootLayout({ children }: RootLayoutProps) {
   return (
     <html
-      lang="en"
+      lang={SITE_CONFIG.application.language}
       data-theme={THEME_CONFIG.defaultResolvedTheme}
-      data-theme-preference={
-        THEME_CONFIG.defaultPreference
-      }
+      data-theme-preference={THEME_CONFIG.defaultPreference}
       suppressHydrationWarning
     >
       <head>
@@ -62,19 +63,13 @@ export default function RootLayout({
 
       <body>
         <ThemeProvider>
-          <a
-            className="skip-link"
-            href="#main-content"
-          >
-            Skip to main content
-          </a>
+          <NavigationProvider>
+            <a className="skip-link" href={`#${NAVIGATION_CONFIG.mainContentId}`}>
+              Skip to main content
+            </a>
 
-          <main
-            id="main-content"
-            tabIndex={-1}
-          >
-            {children}
-          </main>
+            <AppShell>{children}</AppShell>
+          </NavigationProvider>
         </ThemeProvider>
       </body>
     </html>

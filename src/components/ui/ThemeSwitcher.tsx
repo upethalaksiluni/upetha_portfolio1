@@ -3,6 +3,7 @@
 import { Monitor, Moon, Sun } from "lucide-react";
 
 import { useTheme } from "@/hooks/useTheme";
+import { useHydrated } from "@/hooks/useHydrated";
 
 import type { ThemePreference } from "@/types/theme";
 
@@ -25,30 +26,30 @@ const themeOptions = [
 ] as const;
 
 export default function ThemeSwitcher() {
-  const {
-    preference,
-    resolvedTheme,
-    setTheme,
-  } = useTheme();
+  const isHydrated = useHydrated();
 
-  function handleThemeChange(
-    theme: ThemePreference,
-  ): void {
+  const { preference, resolvedTheme, setTheme } = useTheme();
+
+  function handleThemeChange(theme: ThemePreference): void {
+    if (!isHydrated) {
+      return;
+    }
+
     setTheme(theme);
   }
 
   return (
-    <div className="theme-switcher">
+    <div className="theme-switcher" data-hydrated={isHydrated}>
       <div
         className="theme-switcher-controls"
         role="group"
         aria-label="Colour theme preference"
+        aria-busy={!isHydrated}
       >
         {themeOptions.map((option) => {
           const Icon = option.icon;
 
-          const isActive =
-            preference === option.value;
+          const isActive = preference === option.value;
 
           return (
             <button
@@ -57,15 +58,10 @@ export default function ThemeSwitcher() {
               className="theme-option"
               aria-pressed={isActive}
               data-active={isActive}
-              onClick={() =>
-                handleThemeChange(option.value)
-              }
+              disabled={!isHydrated}
+              onClick={() => handleThemeChange(option.value)}
             >
-              <Icon
-                size={16}
-                strokeWidth={1.8}
-                aria-hidden="true"
-              />
+              <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
 
               <span>{option.label}</span>
             </button>
@@ -73,10 +69,7 @@ export default function ThemeSwitcher() {
         })}
       </div>
 
-      <span
-        className="theme-switcher-status"
-        aria-live="polite"
-      >
+      <span className="theme-switcher-status" aria-live="polite">
         Active theme: {resolvedTheme}
       </span>
     </div>

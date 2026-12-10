@@ -12,7 +12,9 @@
 
   --color-text-primary: #0f172a;
   --color-text-secondary: #334155;
-  --color-text-muted: #64748b;
+
+  /* Accessible muted text across light surfaces. */
+  --color-text-muted: #526176;
 
   --color-border: #cbd5e1;
 
@@ -27,15 +29,7 @@
   --shadow-md: 0 12px 32px rgb(15 23 42 / 10%);
   --shadow-lg: 0 24px 64px rgb(15 23 42 / 14%);
 
-  --gradient-primary: linear-gradient(
-    135deg,
-    #0369a1,
-    #4f46e5
-  );
+  --gradient-primary: linear-gradient(135deg, #0369a1, #4f46e5);
 
-  --gradient-innovation: linear-gradient(
-    135deg,
-    #0369a1,
-    #0f766e
-  );
+  --gradient-innovation: linear-gradient(135deg, #0369a1, #0f766e);
 }

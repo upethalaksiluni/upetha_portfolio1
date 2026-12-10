@@ -1,0 +1,86 @@
+/* =========================================
+   APPLICATION SHELL
+   ========================================= */
+
+.portfolio-app-shell {
+  display: flex;
+  align-items: flex-start;
+
+  width: 100%;
+  min-width: 0;
+
+  min-height: 100vh;
+  min-height: 100dvh;
+
+  background: var(--color-background);
+}
+
+.portfolio-app-workspace {
+  display: flex;
+  flex-direction: column;
+
+  flex: 1 1 0%;
+
+  min-width: 0;
+
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.portfolio-main-content {
+  flex: 1 0 auto;
+
+  width: 100%;
+  min-width: 0;
+
+  scroll-margin-top: calc(var(--header-height) + var(--space-4));
+}
+
+.portfolio-main-content .centered-page {
+  min-height: calc(100vh - var(--header-height));
+
+  min-height: calc(100dvh - var(--header-height));
+}
+
+.portfolio-main-content:focus {
+  outline: none;
+}
+
+.portfolio-main-content:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+@media (max-width: 1023px) {
+  .portfolio-app-workspace {
+    width: 100%;
+  }
+}
+
+@media (max-width: 479px) {
+  .portfolio-main-content .centered-page {
+    padding: var(--space-4);
+  }
+}
+
+@media print {
+  .portfolio-sidebar,
+  .portfolio-header,
+  .portfolio-footer,
+  .mobile-navigation-dialog {
+    display: none !important;
+  }
+
+  .portfolio-app-shell,
+  .portfolio-app-workspace,
+  .portfolio-main-content {
+    display: block;
+
+    min-height: 0;
+    width: 100%;
+  }
+
+  .portfolio-main-content .centered-page {
+    min-height: 0;
+  }
+}

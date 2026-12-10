@@ -1,5 +1,3 @@
-
-
 "use strict";
 
 const assert = require("node:assert/strict");
@@ -9,9 +7,7 @@ const { chromium } = require("@playwright/test");
    VALIDATION CONFIGURATION
 ================================================== */
 
-const BASE_URL =
-  process.env.PORTFOLIO_TEST_URL ||
-  "http://localhost:3000";
+const BASE_URL = process.env.PORTFOLIO_TEST_URL || "http://localhost:3000";
 
 const STORAGE_KEY = "upetha-portfolio-theme";
 
@@ -56,21 +52,14 @@ async function verifyServerAvailability() {
   }
 
   if (!response.ok) {
-    throw new Error(
-      `Application returned HTTP ${response.status}.`,
-    );
+    throw new Error(`Application returned HTTP ${response.status}.`);
   }
 
   const html = await response.text();
 
-  assert.ok(
-    html.includes("Upetha Laksiluni"),
-    "The expected portfolio application was not found.",
-  );
+  assert.ok(html.includes("Upetha Laksiluni"), "The expected portfolio application was not found.");
 
-  console.log(
-    `PASS: Application available | HTTP ${response.status}`,
-  );
+  console.log(`PASS: Application available | HTTP ${response.status}`);
 }
 
 /* ==================================================
@@ -105,11 +94,7 @@ async function openApplication(page) {
     waitUntil: "domcontentloaded",
   });
 
-  assert.equal(
-    response?.status(),
-    200,
-    "Homepage did not return HTTP 200.",
-  );
+  assert.equal(response?.status(), 200, "Homepage did not return HTTP 200.");
 
   await page
     .getByRole("heading", {
@@ -120,11 +105,9 @@ async function openApplication(page) {
       state: "visible",
     });
 
-  await page
-    .locator(".status-panel")
-    .waitFor({
-      state: "visible",
-    });
+  await page.locator(".status-panel").waitFor({
+    state: "visible",
+  });
 
   await page
     .getByRole("button", {
@@ -139,22 +122,22 @@ async function openApplication(page) {
    THEME ASSERTIONS
 ================================================== */
 
-async function expectTheme(
-  page,
-  expectedPreference,
-  expectedTheme,
-) {
+async function waitForThemeReady(page) {
+  await page.locator('.theme-switcher[data-hydrated="true"]').waitFor({
+    state: "visible",
+    timeout: TIMEOUT,
+  });
+}
+
+async function expectTheme(page, expectedPreference, expectedTheme) {
+  await waitForThemeReady(page);
   await page.waitForFunction(
     ({ preference, theme }) => {
       const root = document.documentElement;
 
       return (
-        root.getAttribute(
-          "data-theme-preference",
-        ) === preference &&
-        root.getAttribute(
-          "data-theme",
-        ) === theme
+        root.getAttribute("data-theme-preference") === preference &&
+        root.getAttribute("data-theme") === theme
       );
     },
 
@@ -168,15 +151,9 @@ async function expectTheme(
     },
   );
 
-  const activeButton = page.getByRole(
-    "button",
-    {
-      name: new RegExp(
-        `^${expectedPreference}$`,
-        "i",
-      ),
-    },
-  );
+  const activeButton = page.getByRole("button", {
+    name: new RegExp(`^${expectedPreference}$`, "i"),
+  });
 
   await activeButton.waitFor({
     state: "visible",
@@ -184,20 +161,12 @@ async function expectTheme(
 
   await page.waitForFunction(
     (preference) => {
-      const buttons = Array.from(
-        document.querySelectorAll(
-          ".theme-option",
-        ),
-      );
+      const buttons = Array.from(document.querySelectorAll(".theme-option"));
 
       return buttons.some(
         (button) =>
-          button.textContent
-            .trim()
-            .toLowerCase() === preference &&
-          button.getAttribute(
-            "aria-pressed",
-          ) === "true",
+          button.textContent.trim().toLowerCase() === preference &&
+          button.getAttribute("aria-pressed") === "true",
       );
     },
 
@@ -208,39 +177,25 @@ async function expectTheme(
     },
   );
 
-  assert.equal(
-    await activeButton.getAttribute(
-      "aria-pressed",
-    ),
-    "true",
-  );
+  assert.equal(await activeButton.getAttribute("aria-pressed"), "true");
 }
 
 async function selectTheme(page, theme) {
+  await waitForThemeReady(page);
   await page
     .getByRole("button", {
-      name: new RegExp(
-        `^${theme}$`,
-        "i",
-      ),
+      name: new RegExp(`^${theme}$`, "i"),
     })
     .click();
 }
 
 async function getStoredTheme(page) {
-  return page.evaluate(
-    (key) => localStorage.getItem(key),
-    STORAGE_KEY,
-  );
+  return page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY);
 }
 
-async function expectStoredTheme(
-  page,
-  expectedTheme,
-) {
+async function expectStoredTheme(page, expectedTheme) {
   await page.waitForFunction(
-    ({ key, value }) =>
-      localStorage.getItem(key) === value,
+    ({ key, value }) => localStorage.getItem(key) === value,
 
     {
       key: STORAGE_KEY,
@@ -252,29 +207,22 @@ async function expectStoredTheme(
     },
   );
 
-  assert.equal(
-    await getStoredTheme(page),
-    expectedTheme,
-  );
+  assert.equal(await getStoredTheme(page), expectedTheme);
 }
 
 /* ==================================================
    ISOLATED TEST RUNNER
 ================================================== */
 
-async function runTest(
-  id,
-  description,
-  callback,
-) {
+async function runTest(id, description, callback) {
   let context;
+  let page;
+  const runtimeErrors = [];
 
   try {
     context = await createContext();
 
-    const page = await context.newPage();
-
-    const runtimeErrors = [];
+    page = await context.newPage();
 
     page.on("pageerror", (error) => {
       runtimeErrors.push(error.message);
@@ -287,6 +235,7 @@ async function runTest(
     });
 
     await openApplication(page);
+    await waitForThemeReady(page);
 
     await callback({
       page,
@@ -300,10 +249,31 @@ async function runTest(
       passed: true,
     });
 
-    console.log(
-      `PASS: ${id} | ${description}`,
-    );
+    console.log(`PASS: ${id} | ${description}`);
   } catch (error) {
+    if (page && !page.isClosed()) {
+      try {
+        console.log(
+          "      Browser state:",
+          JSON.stringify(
+            await page.evaluate(() => ({
+              preference: document.documentElement.getAttribute("data-theme-preference"),
+              theme: document.documentElement.getAttribute("data-theme"),
+              buttons: Array.from(document.querySelectorAll(".theme-option"), (button) => ({
+                text: button.textContent.trim(),
+                pressed: button.getAttribute("aria-pressed"),
+              })),
+              stored: localStorage.getItem("upetha-portfolio-theme"),
+              readyState: document.readyState,
+              hydrated: document.querySelector(".theme-switcher")?.getAttribute("data-hydrated"),
+            })),
+          ),
+        );
+      } catch (diagnosticError) {
+        console.log("      Diagnostic unavailable:", diagnosticError.message);
+      }
+    }
+    console.log("      Runtime errors:", JSON.stringify(runtimeErrors));
     results.push({
       id,
       description,
@@ -311,13 +281,9 @@ async function runTest(
       error: error.message,
     });
 
-    console.log(
-      `FAIL: ${id} | ${description}`,
-    );
+    console.log(`FAIL: ${id} | ${description}`);
 
-    console.log(
-      `      ${error.message}`,
-    );
+    console.log(`      ${error.message}`);
   } finally {
     if (context) {
       await context.close();
@@ -330,19 +296,13 @@ async function runTest(
 ================================================== */
 
 async function main() {
-  heading(
-    "PORTFOLIO THEME BROWSER VALIDATION",
-  );
+  heading("PORTFOLIO THEME BROWSER VALIDATION");
 
-  console.log(
-    `Generated: ${new Date().toISOString()}`,
-  );
+  console.log(`Generated: ${new Date().toISOString()}`);
 
   console.log(`Target: ${BASE_URL}`);
 
-  console.log(
-    `Operation timeout: ${TIMEOUT}ms`,
-  );
+  console.log(`Operation timeout: ${TIMEOUT}ms`);
 
   /* ----------------------------------------------
      PRE-FLIGHT CHECKS
@@ -356,26 +316,19 @@ async function main() {
     headless: true,
   });
 
-  console.log(
-    "PASS: Chromium launched successfully.",
-  );
+  console.log("PASS: Chromium launched successfully.");
 
-  const preflightContext =
-    await createContext();
+  const preflightContext = await createContext();
 
   try {
-    const preflightPage =
-      await preflightContext.newPage();
+    const preflightPage = await preflightContext.newPage();
 
     await openApplication(preflightPage);
+    await waitForThemeReady(preflightPage);
 
-    console.log(
-      "PASS: Portfolio homepage loaded.",
-    );
+    console.log("PASS: Portfolio homepage loaded.");
 
-    console.log(
-      "PASS: Theme controls available.",
-    );
+    console.log("PASS: Theme controls available.");
   } finally {
     await preflightContext.close();
   }
@@ -391,11 +344,7 @@ async function main() {
     "Fresh browser context defaults to dark",
 
     async ({ page }) => {
-      await expectTheme(
-        page,
-        "dark",
-        "dark",
-      );
+      await expectTheme(page, "dark", "dark");
     },
   );
 
@@ -406,16 +355,9 @@ async function main() {
     async ({ page }) => {
       await selectTheme(page, "light");
 
-      await expectTheme(
-        page,
-        "light",
-        "light",
-      );
+      await expectTheme(page, "light", "light");
 
-      await expectStoredTheme(
-        page,
-        "light",
-      );
+      await expectStoredTheme(page, "light");
     },
   );
 
@@ -426,31 +368,17 @@ async function main() {
     async ({ page }) => {
       await selectTheme(page, "light");
 
-      await expectTheme(
-        page,
-        "light",
-        "light",
-      );
+      await expectTheme(page, "light", "light");
 
-      await expectStoredTheme(
-        page,
-        "light",
-      );
+      await expectStoredTheme(page, "light");
 
       await page.reload({
         waitUntil: "domcontentloaded",
       });
 
-      await expectTheme(
-        page,
-        "light",
-        "light",
-      );
+      await expectTheme(page, "light", "light");
 
-      await expectStoredTheme(
-        page,
-        "light",
-      );
+      await expectStoredTheme(page, "light");
     },
   );
 
@@ -461,24 +389,13 @@ async function main() {
     async ({ page }) => {
       await selectTheme(page, "light");
 
-      await expectTheme(
-        page,
-        "light",
-        "light",
-      );
+      await expectTheme(page, "light", "light");
 
       await selectTheme(page, "dark");
 
-      await expectTheme(
-        page,
-        "dark",
-        "dark",
-      );
+      await expectTheme(page, "dark", "dark");
 
-      await expectStoredTheme(
-        page,
-        "dark",
-      );
+      await expectStoredTheme(page, "dark");
     },
   );
 
@@ -493,16 +410,9 @@ async function main() {
 
       await selectTheme(page, "system");
 
-      await expectTheme(
-        page,
-        "system",
-        "dark",
-      );
+      await expectTheme(page, "system", "dark");
 
-      await expectStoredTheme(
-        page,
-        "system",
-      );
+      await expectStoredTheme(page, "system");
     },
   );
 
@@ -513,36 +423,21 @@ async function main() {
     async ({ page }) => {
       await selectTheme(page, "system");
 
-      await expectTheme(
-        page,
-        "system",
-        "dark",
-      );
+      await expectTheme(page, "system", "dark");
 
       await page.emulateMedia({
         colorScheme: "light",
       });
 
-      await expectTheme(
-        page,
-        "system",
-        "light",
-      );
+      await expectTheme(page, "system", "light");
 
       await page.emulateMedia({
         colorScheme: "dark",
       });
 
-      await expectTheme(
-        page,
-        "system",
-        "dark",
-      );
+      await expectTheme(page, "system", "dark");
 
-      await expectStoredTheme(
-        page,
-        "system",
-      );
+      await expectStoredTheme(page, "system");
     },
   );
 
@@ -553,42 +448,22 @@ async function main() {
     async ({ page, context }) => {
       await selectTheme(page, "system");
 
-      await expectTheme(
-        page,
-        "system",
-        "dark",
-      );
+      await expectTheme(page, "system", "dark");
 
-      await expectStoredTheme(
-        page,
-        "system",
-      );
+      await expectStoredTheme(page, "system");
 
-      const secondPage =
-        await context.newPage();
+      const secondPage = await context.newPage();
 
       try {
         await openApplication(secondPage);
 
-        await expectTheme(
-          secondPage,
-          "system",
-          "dark",
-        );
+        await expectTheme(secondPage, "system", "dark");
 
         await selectTheme(page, "light");
 
-        await expectTheme(
-          page,
-          "light",
-          "light",
-        );
+        await expectTheme(page, "light", "light");
 
-        await expectTheme(
-          secondPage,
-          "light",
-          "light",
-        );
+        await expectTheme(secondPage, "light", "light");
       } finally {
         await secondPage.close();
       }
@@ -602,45 +477,27 @@ async function main() {
     async ({ page }) => {
       await selectTheme(page, "light");
 
-      await expectTheme(
-        page,
-        "light",
-        "light",
-      );
+      await expectTheme(page, "light", "light");
 
-      const darkButton = page.getByRole(
-        "button",
-        {
-          name: /^dark$/i,
-        },
-      );
+      const darkButton = page.getByRole("button", {
+        name: /^dark$/i,
+      });
 
       await darkButton.focus();
 
       await page.keyboard.press("Enter");
 
-      await expectTheme(
-        page,
-        "dark",
-        "dark",
-      );
+      await expectTheme(page, "dark", "dark");
 
-      const lightButton = page.getByRole(
-        "button",
-        {
-          name: /^light$/i,
-        },
-      );
+      const lightButton = page.getByRole("button", {
+        name: /^light$/i,
+      });
 
       await lightButton.focus();
 
       await page.keyboard.press("Space");
 
-      await expectTheme(
-        page,
-        "light",
-        "light",
-      );
+      await expectTheme(page, "light", "light");
     },
   );
 
@@ -654,42 +511,29 @@ async function main() {
         height: 720,
       });
 
-      await page
-        .locator(".status-panel")
-        .waitFor({
-          state: "visible",
-        });
+      await page.locator(".status-panel").waitFor({
+        state: "visible",
+      });
 
-      const dimensions =
-        await page.evaluate(() => ({
-          viewport:
-            document.documentElement.clientWidth,
+      const dimensions = await page.evaluate(() => ({
+        viewport: document.documentElement.clientWidth,
 
-          document:
-            document.documentElement.scrollWidth,
-        }));
+        document: document.documentElement.scrollWidth,
+      }));
+
+      assert.ok(dimensions.viewport > 0, "Invalid viewport dimensions.");
 
       assert.ok(
-        dimensions.viewport > 0,
-        "Invalid viewport dimensions.",
-      );
-
-      assert.ok(
-        dimensions.document <=
-          dimensions.viewport + 1,
+        dimensions.document <= dimensions.viewport + 1,
 
         `Horizontal overflow detected: ` +
           `${dimensions.document}px / ` +
           `${dimensions.viewport}px`,
       );
 
-      console.log(
-        `      Viewport: ${dimensions.viewport}px`,
-      );
+      console.log(`      Viewport: ${dimensions.viewport}px`);
 
-      console.log(
-        `      Document: ${dimensions.document}px`,
-      );
+      console.log(`      Document: ${dimensions.document}px`);
     },
   );
 
@@ -702,13 +546,9 @@ async function main() {
         reducedMotion: "reduce",
       });
 
-      const animationDuration =
-        await page
-          .locator(".status-panel")
-          .evaluate((element) => {
-            return getComputedStyle(element)
-              .animationDuration;
-          });
+      const animationDuration = await page.locator(".status-panel").evaluate((element) => {
+        return getComputedStyle(element).animationDuration;
+      });
 
       const durationMs = animationDuration
         .split(",")
@@ -716,19 +556,13 @@ async function main() {
         .map((duration) =>
           duration.endsWith("ms")
             ? Number.parseFloat(duration)
-            : Number.parseFloat(duration) *
-              1000,
+            : Number.parseFloat(duration) * 1000,
         );
 
       assert.ok(
-        durationMs.every(
-          (duration) =>
-            Number.isFinite(duration) &&
-            duration <= 1,
-        ),
+        durationMs.every((duration) => Number.isFinite(duration) && duration <= 1),
 
-        `Unexpected animation duration: ` +
-          animationDuration,
+        `Unexpected animation duration: ` + animationDuration,
       );
     },
   );
@@ -738,23 +572,16 @@ async function main() {
     "GitHub profile link remains correct",
 
     async ({ page }) => {
-      const link = page.getByRole("link", {
-        name: /github profile/i,
+      const link = page.getByRole("main").getByRole("link", {
+        name: "GitHub Profile",
+        exact: true,
       });
 
-      assert.equal(
-        await link.getAttribute("href"),
-        "https://github.com/upethalaksiluni",
-      );
+      assert.equal(await link.getAttribute("href"), "https://github.com/upethalaksiluni");
 
-      assert.equal(
-        await link.getAttribute("target"),
-        "_blank",
-      );
+      assert.equal(await link.getAttribute("target"), "_blank");
 
-      const rel =
-        (await link.getAttribute("rel")) ||
-        "";
+      const rel = (await link.getAttribute("rel")) || "";
 
       assert.ok(rel.includes("noopener"));
 
@@ -767,27 +594,20 @@ async function main() {
     "No homepage runtime or console errors",
 
     async ({ page, runtimeErrors }) => {
-      await expectTheme(
-        page,
-        "dark",
-        "dark",
-      );
+      console.log("      TH-012: Checking expected theme");
+      await expectTheme(page, "dark", "dark");
 
+      console.log("      TH-012: Selecting light");
       await selectTheme(page, "light");
 
-      await expectTheme(
-        page,
-        "light",
-        "light",
-      );
+      console.log("      TH-012: Checking expected theme");
+      await expectTheme(page, "light", "light");
 
+      console.log("      TH-012: Selecting dark");
       await selectTheme(page, "dark");
 
-      await expectTheme(
-        page,
-        "dark",
-        "dark",
-      );
+      console.log("      TH-012: Checking expected theme");
+      await expectTheme(page, "dark", "dark");
 
       assert.equal(
         runtimeErrors.length,
@@ -805,32 +625,19 @@ async function main() {
     async ({ page }) => {
       await selectTheme(page, "light");
 
-      await expectTheme(
-        page,
-        "light",
-        "light",
-      );
+      await expectTheme(page, "light", "light");
 
-      await expectStoredTheme(
-        page,
-        "light",
-      );
+      await expectStoredTheme(page, "light");
 
       const response = await page.goto(
-        new URL(
-          "/theme-validation-not-found",
-          BASE_URL,
-        ).href,
+        new URL("/theme-validation-not-found", BASE_URL).href,
 
         {
           waitUntil: "domcontentloaded",
         },
       );
 
-      assert.equal(
-        response?.status(),
-        404,
-      );
+      assert.equal(response?.status(), 404);
 
       await page
         .getByRole("heading", {
@@ -842,16 +649,11 @@ async function main() {
 
       await page.waitForFunction(
         () => {
-          const root =
-            document.documentElement;
+          const root = document.documentElement;
 
           return (
-            root.getAttribute(
-              "data-theme",
-            ) === "light" &&
-            root.getAttribute(
-              "data-theme-preference",
-            ) === "light"
+            root.getAttribute("data-theme") === "light" &&
+            root.getAttribute("data-theme-preference") === "light"
           );
         },
 
@@ -871,39 +673,23 @@ async function main() {
     async ({ page, context }) => {
       await selectTheme(page, "light");
 
-      await expectTheme(
-        page,
-        "light",
-        "light",
-      );
+      await expectTheme(page, "light", "light");
 
-      await expectStoredTheme(
-        page,
-        "light",
-      );
+      await expectStoredTheme(page, "light");
 
-      const savedState =
-        await context.storageState();
+      const savedState = await context.storageState();
 
-      const restoredContext =
-        await createContext({
-          storageState: savedState,
-          colorScheme: "dark",
-        });
+      const restoredContext = await createContext({
+        storageState: savedState,
+        colorScheme: "dark",
+      });
 
       try {
-        const restoredPage =
-          await restoredContext.newPage();
+        const restoredPage = await restoredContext.newPage();
 
-        await openApplication(
-          restoredPage,
-        );
+        await openApplication(restoredPage);
 
-        await expectTheme(
-          restoredPage,
-          "light",
-          "light",
-        );
+        await expectTheme(restoredPage, "light", "light");
       } finally {
         await restoredContext.close();
       }
@@ -914,20 +700,13 @@ async function main() {
      FINAL RESULTS
   ---------------------------------------------- */
 
-  heading(
-    "3. FINAL THEME VALIDATION SUMMARY",
-  );
+  heading("3. FINAL THEME VALIDATION SUMMARY");
 
-  const passed = results.filter(
-    (result) => result.passed,
-  ).length;
+  const passed = results.filter((result) => result.passed).length;
 
-  const failed =
-    results.length - passed;
+  const failed = results.length - passed;
 
-  console.log(
-    `Total tests: ${results.length}`,
-  );
+  console.log(`Total tests: ${results.length}`);
 
   console.log(`Passed: ${passed}`);
 
@@ -939,31 +718,20 @@ async function main() {
 
     for (const result of results) {
       if (!result.passed) {
-        console.log(
-          `${result.id}: ${result.description}`,
-        );
+        console.log(`${result.id}: ${result.description}`);
 
-        console.log(
-          `  ${result.error}`,
-        );
+        console.log(`  ${result.error}`);
       }
     }
   }
 
-  const successful =
-    results.length === 14 &&
-    failed === 0;
+  const successful = results.length === 14 && failed === 0;
 
   console.log("");
 
-  console.log(
-    `FINAL RESULT: ${
-      successful ? "PASS" : "FAIL"
-    }`,
-  );
+  console.log(`FINAL RESULT: ${successful ? "PASS" : "FAIL"}`);
 
-  process.exitCode =
-    successful ? 0 : 1;
+  process.exitCode = successful ? 0 : 1;
 }
 
 /* ==================================================
@@ -978,13 +746,9 @@ main()
 
     console.log("");
 
-    console.log(
-      `Tests executed: ${results.length}`,
-    );
+    console.log(`Tests executed: ${results.length}`);
 
-    console.log(
-      "FINAL RESULT: INCOMPLETE",
-    );
+    console.log("FINAL RESULT: INCOMPLETE");
 
     process.exitCode = 1;
   })

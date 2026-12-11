@@ -1,0 +1,64 @@
+/* =========================================
+   GLOBAL ANIMATION PREFERENCE POLICY
+   ========================================= */
+
+/* Reduced motion */
+
+html[data-motion="reduced"] {
+  scroll-behavior: auto;
+}
+
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  scroll-behavior: auto !important;
+
+  animation-duration: 0.01ms !important;
+
+  animation-delay: 0ms !important;
+
+  animation-iteration-count: 1 !important;
+
+  transition-duration: 0.01ms !important;
+
+  transition-delay: 0ms !important;
+}
+
+/* Disabled motion */
+
+html[data-motion="disabled"] {
+  scroll-behavior: auto;
+}
+
+html[data-motion="disabled"] *,
+html[data-motion="disabled"] *::before,
+html[data-motion="disabled"] *::after {
+  scroll-behavior: auto !important;
+
+  animation: none !important;
+
+  transition: none !important;
+}
+
+/* Remove optional interactive movement */
+
+html[data-motion="reduced"] .hover-lift:hover,
+html[data-motion="disabled"] .hover-lift:hover,
+html[data-motion="reduced"] .card-interactive:hover,
+html[data-motion="disabled"] .card-interactive:hover,
+html[data-motion="reduced"] .button-primary:hover,
+html[data-motion="disabled"] .button-primary:hover {
+  transform: none;
+}
+
+/* Preserve system-level accessibility preferences */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-delay: 0ms !important;
+
+    transition-delay: 0ms !important;
+  }
+}

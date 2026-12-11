@@ -1,0 +1,152 @@
+/* =========================================
+   Animation Preference Controls
+   ========================================= */
+
+.animation-preference-control {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+}
+
+.animation-preference-fieldset {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.animation-preference-legend {
+  margin-inline: auto;
+  margin-bottom: var(--space-3);
+  color: var(--color-text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.animation-preference-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-background-secondary);
+}
+
+.animation-preference-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: 44px;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.animation-preference-option:hover:not(:disabled) {
+  border-color: var(--color-border);
+  background: var(--color-surface-elevated);
+  color: var(--color-text-primary);
+}
+
+.animation-preference-option[aria-pressed="true"] {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.animation-preference-option[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.animation-preference-option:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.animation-preference-option svg {
+  flex-shrink: 0;
+}
+
+.animation-preference-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
+  text-align: center;
+}
+
+.animation-preference-status-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: var(--color-text-muted);
+}
+
+html[data-motion="full"] .animation-preference-status-dot {
+  background: var(--color-success);
+}
+
+html[data-motion="reduced"] .animation-preference-status-dot {
+  background: var(--color-warning);
+}
+
+html[data-motion="disabled"] .animation-preference-status-dot {
+  background: var(--color-text-muted);
+}
+
+.animation-preference-control[data-hydrated="false"] .animation-preference-status-dot {
+  background: var(--color-text-muted);
+}
+
+@media (max-width: 479px) {
+  .animation-preference-options {
+    width: 100%;
+  }
+
+  .animation-preference-option {
+    flex: 1 1 auto;
+    padding-inline: var(--space-2);
+  }
+}
+
+@media (forced-colors: active) {
+  .animation-preference-option[aria-pressed="true"] {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  html[data-motion] .animation-preference-status-dot {
+    background: CanvasText;
+  }
+}

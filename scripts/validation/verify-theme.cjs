@@ -110,6 +110,9 @@ async function openApplication(page) {
   });
 
   await page
+    .getByRole("group", {
+      name: "Colour theme preference",
+    })
     .getByRole("button", {
       name: /^dark$/i,
     })
@@ -151,9 +154,13 @@ async function expectTheme(page, expectedPreference, expectedTheme) {
     },
   );
 
-  const activeButton = page.getByRole("button", {
-    name: new RegExp(`^${expectedPreference}$`, "i"),
-  });
+  const activeButton = page
+    .getByRole("group", {
+      name: "Colour theme preference",
+    })
+    .getByRole("button", {
+      name: new RegExp(`^${expectedPreference}$`, "i"),
+    });
 
   await activeButton.waitFor({
     state: "visible",
@@ -183,6 +190,9 @@ async function expectTheme(page, expectedPreference, expectedTheme) {
 async function selectTheme(page, theme) {
   await waitForThemeReady(page);
   await page
+    .getByRole("group", {
+      name: "Colour theme preference",
+    })
     .getByRole("button", {
       name: new RegExp(`^${theme}$`, "i"),
     })
@@ -479,9 +489,13 @@ async function main() {
 
       await expectTheme(page, "light", "light");
 
-      const darkButton = page.getByRole("button", {
-        name: /^dark$/i,
-      });
+      const darkButton = page
+        .getByRole("group", {
+          name: "Colour theme preference",
+        })
+        .getByRole("button", {
+          name: /^dark$/i,
+        });
 
       await darkButton.focus();
 
@@ -489,9 +503,13 @@ async function main() {
 
       await expectTheme(page, "dark", "dark");
 
-      const lightButton = page.getByRole("button", {
-        name: /^light$/i,
-      });
+      const lightButton = page
+        .getByRole("group", {
+          name: "Colour theme preference",
+        })
+        .getByRole("button", {
+          name: /^light$/i,
+        });
 
       await lightButton.focus();
 

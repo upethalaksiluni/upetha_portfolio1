@@ -25,6 +25,7 @@
 
 @import "../styles/components/buttons.css";
 @import "../styles/components/cards.css";
+@import "../styles/components/animation-controls.css";
 
 /* =========================================
    APPLICATION SHELL
@@ -42,6 +43,7 @@
 
 @import "../styles/animations/keyframes.css";
 @import "../styles/animations/transitions.css";
+@import "../styles/animations/section-animations.css";
 
 /* =========================================
    GLOBAL UTILITIES
@@ -56,3 +58,9 @@
    ========================================= */
 
 @import "../styles/utilities/accessibility.css";
+
+/* =========================================
+   GLOBAL MOTION POLICY
+   ========================================= */
+
+@import "../styles/animations/motion-policy.css";

@@ -10,10 +10,19 @@ import { NAVIGATION_CONFIG } from "@/config/navigation.config";
 import { useNavigation } from "@/hooks/useNavigation";
 import { useActiveRoute } from "@/hooks/useActiveRoute";
 
+/**
+ * Global portfolio application header.
+ *
+ * Responsibilities:
+ * - Provide mobile navigation access.
+ * - Display the active page title.
+ * - Render breadcrumbs on non-homepage routes.
+ * - Provide global theme controls.
+ */
 export default function Header() {
   const { isMobileNavigationOpen, openMobileNavigation } = useNavigation();
 
-  const { pageTitle } = useActiveRoute();
+  const { pageTitle, pathname } = useActiveRoute();
 
   return (
     <header className="portfolio-header">
@@ -34,7 +43,7 @@ export default function Header() {
           <div className="header-route-information">
             <span className="header-page-title">{pageTitle}</span>
 
-            <Breadcrumbs className="header-breadcrumbs" />
+            {pathname !== "/" && <Breadcrumbs className="header-breadcrumbs" />}
           </div>
         </div>
 

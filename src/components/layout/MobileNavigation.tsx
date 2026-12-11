@@ -1,13 +1,11 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-
 import type { KeyboardEvent } from "react";
 
 import { X } from "lucide-react";
 
 import NavigationBrand from "@/components/navigation/NavigationBrand";
-
 import NavigationGroup from "@/components/navigation/NavigationGroup";
 
 import { NAVIGATION_CONFIG, NAVIGATION_GROUPS } from "@/config/navigation.config";
@@ -15,7 +13,6 @@ import { NAVIGATION_CONFIG, NAVIGATION_GROUPS } from "@/config/navigation.config
 import { SITE_CONFIG } from "@/config/site.config";
 
 import { useNavigation } from "@/hooks/useNavigation";
-
 import { useActiveRoute } from "@/hooks/useActiveRoute";
 
 const FOCUSABLE_SELECTOR = [
@@ -61,6 +58,7 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
  * - Restore focus after dismissal.
  * - Lock and restore document scrolling.
  * - Support Escape and backdrop dismissal.
+ * - Support independently scrollable navigation content.
  */
 export default function MobileNavigation() {
   const { isMobileNavigationOpen, closeMobileNavigation } = useNavigation();
@@ -232,7 +230,7 @@ export default function MobileNavigation() {
           </button>
         </div>
 
-        <nav className="mobile-navigation-content" aria-label="Mobile primary navigation">
+        <nav className="mobile-navigation-links" aria-label="Mobile primary navigation">
           {NAVIGATION_GROUPS.map((group) => (
             <NavigationGroup
               key={group.id}

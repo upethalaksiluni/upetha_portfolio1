@@ -10,44 +10,34 @@ import type { NavigationItem as NavigationItemData } from "@/types/navigation";
 
 interface NavigationItemProps {
   readonly item: NavigationItemData;
-
   readonly pathname: string;
-
   readonly active?: boolean;
-
   readonly collapsed?: boolean;
-
   readonly onNavigate?: () => void;
 }
 
 export default function NavigationItem({
   item,
-
   pathname,
-
   active = false,
-
   collapsed = false,
-
   onNavigate,
 }: NavigationItemProps) {
   const available = isNavigationItemAvailable(item);
 
   const exactMatch = normalizePathname(pathname) === normalizePathname(item.href);
 
+  const unavailableLabel = `${item.label} — Coming soon`;
+
   const itemContent = (
     <>
-      <span className="navigation-item-icon">
+      <span className="navigation-item-icon" aria-hidden="true">
         <NavigationIcon name={item.icon} size={20} />
       </span>
 
       {!collapsed && <span className="navigation-item-label">{item.label}</span>}
 
-      {!available && !collapsed && (
-        <span className="navigation-item-planned" aria-hidden="true">
-          Soon
-        </span>
-      )}
+      {!available && !collapsed && <span className="navigation-item-planned">Soon</span>}
 
       {active && available && <span className="navigation-item-indicator" aria-hidden="true" />}
     </>
@@ -57,12 +47,13 @@ export default function NavigationItem({
     return (
       <li className="navigation-list-item">
         <span
+          role="link"
           className="navigation-item navigation-item-unavailable"
           data-collapsed={collapsed}
           data-active={false}
           aria-disabled="true"
-          aria-label={`${item.label} — Coming soon`}
-          title={`${item.label} — Coming soon`}
+          aria-label={collapsed ? unavailableLabel : undefined}
+          title={collapsed ? unavailableLabel : undefined}
         >
           {itemContent}
         </span>
@@ -78,7 +69,7 @@ export default function NavigationItem({
         data-active={active}
         data-collapsed={collapsed}
         aria-current={exactMatch ? "page" : active ? "location" : undefined}
-        aria-label={item.label}
+        aria-label={collapsed ? item.label : undefined}
         title={item.label}
         onClick={onNavigate}
       >

@@ -94,7 +94,14 @@ async function openApplication(page) {
     waitUntil: "domcontentloaded",
   });
 
-  assert.equal(response?.status(), 200, "Homepage did not return HTTP 200.");
+  assert.ok(response, "Homepage navigation did not return a response.");
+
+  const status = response.status();
+
+  assert.ok(
+    status === 200 || status === 304,
+    `Homepage returned unexpected HTTP status ${status}.`,
+  );
 
   await page
     .getByRole("heading", {

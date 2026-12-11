@@ -14,21 +14,50 @@
   outline-offset: 4px;
 }
 
+/*
+ * Skip-to-content navigation.
+ *
+ * Keep the native anchor keyboard-accessible while
+ * visually positioning it outside the viewport.
+ *
+ * The focused link must appear immediately, without
+ * waiting for an entrance animation or transition.
+ */
+
 .skip-link {
   position: fixed;
   z-index: var(--z-tooltip);
+
   top: var(--space-4);
   left: var(--space-4);
+
   padding: var(--space-3) var(--space-6);
+
   color: var(--color-on-primary);
   background-color: var(--color-primary);
+
   border-radius: var(--radius-md);
+
   transform: translateY(-200%);
+
+  transition: none;
+  animation: none;
 }
 
-.skip-link:focus {
+.skip-link:focus,
+.skip-link:focus-visible {
   transform: translateY(0);
+
+  outline: 2px solid var(--color-primary);
+  outline-offset: 4px;
+
+  transition: none;
+  animation: none;
 }
+
+/*
+ * Operating system reduced-motion compatibility.
+ */
 
 @media (prefers-reduced-motion: reduce) {
   *,

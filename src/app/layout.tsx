@@ -78,7 +78,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
         <ThemeProvider>
           <NavigationProvider>
             <AnimationProvider>
-              <a className="skip-link" href={`#${NAVIGATION_CONFIG.mainContentId}`}>
+              <a className="skip-link" href={`#${NAVIGATION_CONFIG.mainContentId}`} tabIndex={0}>
                 Skip to main content
               </a>
 

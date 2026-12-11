@@ -1,0 +1,50 @@
+/*
+ * PORTFOLIO THEME ACCESSIBILITY POLICY
+ *
+ * Theme-dependent foreground and background colours
+ * must not interpolate through inaccessible colour
+ * combinations during theme changes.
+ *
+ * Preserve non-colour transitions where appropriate.
+ */
+
+/* Navigation controls */
+
+.navigation-brand-mark,
+.navigation-item,
+.sidebar-toggle,
+.sidebar-social-link,
+.breadcrumbs-link,
+.theme-option,
+.animation-preference-option,
+.transition-colors {
+  transition-property: none;
+}
+
+/* Reusable buttons retain non-colour interaction effects. */
+
+.button-primary,
+.button-secondary,
+.button-ghost,
+.button-icon {
+  transition-property: transform, box-shadow;
+}
+
+/* Preserve immediate keyboard focus visibility. */
+
+.skip-link,
+.skip-link:focus,
+.skip-link:focus-visible {
+  transition-property: none;
+}
+
+/* Preserve the global reduced-motion policy. */
+
+@media (prefers-reduced-motion: reduce) {
+  .button-primary,
+  .button-secondary,
+  .button-ghost,
+  .button-icon {
+    transition-property: none;
+  }
+}

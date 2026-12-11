@@ -1,4 +1,6 @@
 const { chromium, expect } = require("@playwright/test");
+const { spawnSync } = require("node:child_process");
+const path = require("node:path");
 
 const BASE_URL = "http://localhost:3000";
 
@@ -429,53 +431,47 @@ async function main() {
       });
     }
 
-    await runTest("VA-013", "JavaScript-disabled content remains accessible", async () => {
-      const context = await createContext(browser, {
-        javaScriptEnabled: false,
-
-        viewport: {
-          width: 390,
-          height: 844,
-        },
-      });
-
-      try {
-        const page = await context.newPage();
-
-        await page.goto(BASE_URL, {
-          waitUntil: "domcontentloaded",
-        });
-
-        await expect(
-          page.getByRole("heading", {
-            name: "Upetha Laksiluni",
-            exact: true,
-          }),
-        ).toBeVisible();
-
-        await expect(
-          page.getByRole("heading", {
-            name: "Global Animation Framework",
-            exact: true,
-          }),
-        ).toBeVisible();
-
-        await visitAllCards(page);
-
-        const opacities = await page
-          .locator(REVEAL_SELECTOR)
-          .evaluateAll((elements) => elements.map((element) => getComputedStyle(element).opacity));
-
-        expect(opacities.every((opacity) => Number(opacity) === 1)).toBe(true);
-
-        await assertNoOverflow(page);
-      } finally {
-        await context.close();
-      }
-    });
+    console.log("Preparing isolated VA-013 execution.");
   } finally {
     await browser.close();
   }
+
+  await runTest("VA-013", "JavaScript-disabled content remains accessible", async () => {
+    const engineName = browser.browserType().name();
+
+    const scriptPath = path.join(__dirname, "verify-progressive-enhancement.cjs");
+
+    console.log(`START: Isolated VA-013 | ${engineName}`);
+
+    const execution = spawnSync(process.execPath, [scriptPath, engineName], {
+      cwd: process.cwd(),
+      encoding: "utf8",
+      timeout: 150000,
+      maxBuffer: 10 * 1024 * 1024,
+      windowsHide: true,
+    });
+
+    if (execution.stdout) {
+      console.log(execution.stdout.trim());
+    }
+
+    if (execution.stderr) {
+      console.error(execution.stderr.trim());
+    }
+
+    if (execution.error) {
+      throw execution.error;
+    }
+
+    expect(execution.signal).toBeNull();
+    expect(execution.status).toBe(0);
+
+    expect(execution.stdout).toContain(`Actual browser engine: ${engineName}`);
+
+    expect(execution.stdout).toContain("VA-013: PASS");
+
+    expect(execution.stdout).toContain("FINAL RESULT: PASS");
+  });
 
   const passed = results.filter((result) => result.passed).length;
 

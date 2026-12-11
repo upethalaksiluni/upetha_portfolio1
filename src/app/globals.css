@@ -58,6 +58,7 @@
    ========================================= */
 
 @import "../styles/utilities/accessibility.css";
+@import "../styles/utilities/theme-accessibility.css";
 
 /* =========================================
    GLOBAL MOTION POLICY

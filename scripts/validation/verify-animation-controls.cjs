@@ -1,7 +1,7 @@
 const { chromium, expect } = require("@playwright/test");
-const { AxeBuilder } = require("@axe-core/playwright");
+const { runIsolatedAccessibility } = require("./accessibility-runner.cjs");
 
-const BASE_URL = "http://localhost:3000";
+const BASE_URL = process.env.PORTFOLIO_TEST_URL || "http://localhost:3000";
 
 const STORAGE_KEY = "upetha-portfolio-animation";
 
@@ -165,6 +165,10 @@ async function runTest(id, name, callback, contextOptions = {}) {
 }
 
 async function verifyAccessibility(page, theme) {
+  if (theme !== "dark" && theme !== "light") {
+    throw new Error(`Unsupported accessibility theme: ${theme}`);
+  }
+
   const themeButton = page.locator(".theme-option").filter({
     hasText: new RegExp(`^${theme}$`, "i"),
   });
@@ -175,16 +179,21 @@ async function verifyAccessibility(page, theme) {
 
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
 
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
+  const engineName = page.context().browser()?.browserType().name();
 
-  console.log(
-    `Axe ${theme}: ${results.passes.length} passed rules; ` +
-      `${results.incomplete.length} manual review candidates`,
-  );
+  if (!engineName) {
+    throw new Error("Unable to determine the actual browser engine.");
+  }
 
-  expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+  const scenarioId = theme === "dark" ? "AC-018" : "AC-019";
+
+  const result = runIsolatedAccessibility(engineName, scenarioId);
+
+  expect(result.browser).toBe(engineName);
+  expect(result.scenario).toBe(scenarioId);
+  expect(result.status).toBe("PASS");
+  expect(result.violations).toBe(0);
+  expect(result.exitCode).toBe(0);
 }
 
 async function main() {

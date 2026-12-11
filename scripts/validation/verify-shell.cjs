@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const { chromium, expect } = require("@playwright/test");
-const { AxeBuilder } = require("@axe-core/playwright");
+const { runIsolatedAccessibility } = require("./accessibility-runner.cjs");
 
 const BASE_URL = process.env.PORTFOLIO_TEST_URL || "http://localhost:3000";
 
@@ -76,7 +76,14 @@ async function openApplication(page) {
     waitUntil: "domcontentloaded",
   });
 
-  assert.equal(response?.status(), 200, "Homepage did not return HTTP 200.");
+  assert.ok(response, "Homepage navigation did not return a response.");
+
+  const status = response.status();
+
+  assert.ok(
+    status === 200 || status === 304,
+    `Homepage returned unexpected HTTP status ${status}.`,
+  );
 
   await waitForHydration(page);
 }
@@ -155,40 +162,15 @@ async function expectNoOverflow(page) {
   return dimensions;
 }
 
-async function runAccessibilityAudit(page) {
-  const audit = await new AxeBuilder({
-    page,
-  })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
+async function runAccessibilityAudit(page, scenarioId) {
+  const engineName = page.context().browser()?.browserType().name();
 
-  if (audit.violations.length > 0) {
-    for (const violation of audit.violations) {
-      console.log(`      AXE: ${violation.id}`);
+  assert.ok(engineName, "Unable to determine the actual browser engine.");
 
-      console.log(`      Impact: ${violation.impact}`);
+  const result = runIsolatedAccessibility(engineName, scenarioId);
 
-      console.log(`      Description: ${violation.description}`);
-
-      for (const node of violation.nodes) {
-        console.log(`      Target: ${JSON.stringify(node.target)}`);
-
-        console.log(`      HTML: ${node.html}`);
-
-        console.log(`      Failure: ${node.failureSummary}`);
-      }
-    }
-  }
-
-  assert.equal(
-    audit.violations.length,
-    0,
-    `${audit.violations.length} accessibility violation(s) detected.`,
-  );
-
-  console.log(`      Axe rules passed: ${audit.passes.length}`);
-
-  console.log(`      Manual review candidates: ${audit.incomplete.length}`);
+  assert.equal(result.status, "PASS");
+  assert.equal(result.violations, 0);
 }
 
 async function runTest(id, description, callback) {
@@ -300,7 +282,7 @@ async function main() {
 
   console.log("PASS: Application available.");
 
-  console.log("PASS: Chromium launched.");
+  console.log(`PASS: ${browser.browserType().name()} launched.`);
 
   heading("2. DESKTOP APPLICATION SHELL");
 
@@ -721,19 +703,19 @@ async function main() {
   await runTest("SH-025", "Light theme accessibility", async ({ page }) => {
     await selectTheme(page, "Light");
 
-    await runAccessibilityAudit(page);
+    await runAccessibilityAudit(page, "SH-025");
   });
 
   await runTest("SH-026", "Dark theme accessibility", async ({ page }) => {
     await selectTheme(page, "Dark");
 
-    await runAccessibilityAudit(page);
+    await runAccessibilityAudit(page, "SH-026");
   });
 
   await runTest("SH-027", "Mobile drawer accessibility", async ({ page }) => {
     await openMobileDrawer(page);
 
-    await runAccessibilityAudit(page);
+    await runAccessibilityAudit(page, "SH-027");
   });
 
   heading("6. STABILITY AND COMPATIBILITY");

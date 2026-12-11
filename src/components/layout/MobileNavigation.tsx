@@ -53,8 +53,8 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
  *
  * Responsibilities:
  * - Render centrally configured navigation groups.
- * - Provide accessible modal navigation.
- * - Manage keyboard focus containment.
+ * - Provide accessible native modal navigation.
+ * - Manage forward and reverse keyboard focus.
  * - Restore focus after dismissal.
  * - Lock and restore document scrolling.
  * - Support Escape and backdrop dismissal.
@@ -121,11 +121,14 @@ export default function MobileNavigation() {
   }, [isMobileNavigationOpen]);
 
   /**
-   * Keeps forward and reverse keyboard navigation
-   * within the open modal drawer.
+   * Explicitly manages sequential keyboard navigation
+   * inside the native modal drawer.
+   *
+   * Managing every Tab movement avoids differences
+   * between browser-native sequential focus policies.
    */
   function handleDialogKeyDown(event: KeyboardEvent<HTMLDialogElement>): void {
-    if (event.key !== "Tab") {
+    if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) {
       return;
     }
 
@@ -137,13 +140,9 @@ export default function MobileNavigation() {
 
     const focusableElements = getFocusableElements(dialog);
 
-    const firstElement = focusableElements[0];
+    event.preventDefault();
 
-    const lastElement = focusableElements[focusableElements.length - 1];
-
-    if (!firstElement || !lastElement) {
-      event.preventDefault();
-
+    if (focusableElements.length === 0) {
       closeButtonRef.current?.focus({
         preventScroll: true,
       });
@@ -153,32 +152,24 @@ export default function MobileNavigation() {
 
     const activeElement = document.activeElement;
 
-    const activeElementIsFocusable =
-      activeElement instanceof HTMLElement && focusableElements.includes(activeElement);
+    const currentIndex =
+      activeElement instanceof HTMLElement ? focusableElements.indexOf(activeElement) : -1;
 
-    if (!activeElementIsFocusable) {
-      event.preventDefault();
+    const elementCount = focusableElements.length;
 
-      const target = event.shiftKey ? lastElement : firstElement;
+    let nextIndex: number;
 
-      target.focus();
+    if (currentIndex === -1) {
+      nextIndex = event.shiftKey ? elementCount - 1 : 0;
+    } else {
+      const direction = event.shiftKey ? -1 : 1;
 
-      return;
+      nextIndex = (currentIndex + direction + elementCount) % elementCount;
     }
 
-    if (event.shiftKey && activeElement === firstElement) {
-      event.preventDefault();
+    const nextElement = focusableElements[nextIndex];
 
-      lastElement.focus();
-
-      return;
-    }
-
-    if (!event.shiftKey && activeElement === lastElement) {
-      event.preventDefault();
-
-      firstElement.focus();
-    }
+    nextElement?.focus();
   }
 
   return (

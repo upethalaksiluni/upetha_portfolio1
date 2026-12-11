@@ -1,21 +1,30 @@
-const { chromium, firefox, webkit, expect } = require("@playwright/test");
+"use strict";
+
+const assert = require("node:assert/strict");
+const { expect } = require("@playwright/test");
 const { AxeBuilder } = require("@axe-core/playwright");
 
-const BASE_URL = process.env.PORTFOLIO_TEST_URL || "http://localhost:3000";
+const {
+  resolveBrowserName,
+  resolveBaseURL,
+  verifyApplication,
+  launchValidationBrowser,
+  verifyBrowserIdentity,
+  observePageHealth,
+  verifyScenarioCounts,
+} = require("./browser-runtime.cjs");
+
+/* ==================================================
+   VALIDATION CONFIGURATION
+================================================== */
 
 const TIMEOUT = 10000;
 const SCAN_TIMEOUT = 60000;
 const TOTAL_TIMEOUT = 120000;
 
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+const WCAG_TAGS = Object.freeze(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]);
 
-const BROWSERS = {
-  chromium,
-  firefox,
-  webkit,
-};
-
-const SCENARIOS = {
+const SCENARIOS = Object.freeze({
   "AC-018": {
     description: "Dark theme accessibility",
     theme: "dark",
@@ -50,24 +59,95 @@ const SCENARIOS = {
     mobile: true,
     drawer: true,
   },
-};
+});
 
-const engineName = process.argv[2] || "firefox";
 const scenarioId = process.argv[3] || "AC-018";
 const analysisMode = process.argv[4] || "standard";
+
+let engineName = null;
+let baseURL = null;
 
 let browser = null;
 let context = null;
 let page = null;
 
+let browserIdentity = null;
+let pageHealth = null;
+let accessibilityResult = null;
+
 let activeStep = "Initialization";
-let completedSteps = 0;
 
-let pageCrashed = false;
 let validationPassed = false;
-let failure = null;
 
-const runtimeErrors = [];
+const completedSteps = [];
+const failures = [];
+
+/* ==================================================
+   LOGGING
+================================================== */
+
+function heading(title) {
+  console.log("");
+  console.log("========================================");
+  console.log(title);
+  console.log("========================================");
+}
+
+function printMemory(label) {
+  const memory = process.memoryUsage();
+
+  const toMB = (bytes) => Math.round((bytes / 1024 / 1024) * 100) / 100;
+
+  console.log(
+    `MEMORY ${label}: ${JSON.stringify({
+      rssMB: toMB(memory.rss),
+      heapUsedMB: toMB(memory.heapUsed),
+      heapTotalMB: toMB(memory.heapTotal),
+      externalMB: toMB(memory.external),
+    })}`,
+  );
+}
+
+function recordFailure(step, error) {
+  const message = error?.message || String(error);
+
+  failures.push({
+    step,
+    message,
+  });
+
+  console.error(`FAILED STEP: ${step}`);
+  console.error(error?.stack || message);
+}
+
+/* ==================================================
+   ARGUMENT VALIDATION
+================================================== */
+
+function validateArguments() {
+  engineName = resolveBrowserName(process.argv[2] || process.env.PORTFOLIO_TEST_BROWSER);
+
+  baseURL = resolveBaseURL();
+
+  assert.ok(
+    Object.hasOwn(SCENARIOS, scenarioId),
+    `Unsupported accessibility scenario: ${scenarioId}`,
+  );
+
+  assert.ok(
+    ["standard", "legacy"].includes(analysisMode),
+    `Unsupported analysis mode: ${analysisMode}`,
+  );
+
+  assert.ok(process.argv.length <= 5, "Unexpected accessibility validator arguments.");
+
+  process.env.PORTFOLIO_TEST_BROWSER = engineName;
+  process.env.PORTFOLIO_TEST_URL = baseURL;
+}
+
+/* ==================================================
+   TIMEOUT MANAGEMENT
+================================================== */
 
 async function withTimeout(operation, timeout, label) {
   let timer;
@@ -96,39 +176,53 @@ async function runStep(label, operation, timeout = TIMEOUT) {
 
   const result = await withTimeout(operation, timeout, label);
 
-  completedSteps += 1;
+  completedSteps.push(label);
 
   console.log(`PASS: ${label} (${Date.now() - startedAt}ms)`);
 
   return result;
 }
 
-function printMemory(label) {
-  const memory = process.memoryUsage();
-
-  const toMB = (bytes) => Math.round((bytes / 1024 / 1024) * 100) / 100;
-
-  console.log(
-    `MEMORY ${label}: ${JSON.stringify({
-      rssMB: toMB(memory.rss),
-      heapUsedMB: toMB(memory.heapUsed),
-      heapTotalMB: toMB(memory.heapTotal),
-      externalMB: toMB(memory.external),
-    })}`,
-  );
-}
+/* ==================================================
+   APPLICATION PREFLIGHT
+================================================== */
 
 async function verifyServer() {
-  const response = await fetch(BASE_URL, {
-    signal: AbortSignal.timeout(TIMEOUT),
+  const result = await verifyApplication(baseURL, TIMEOUT);
+
+  assert.equal(result.baseURL, baseURL);
+  assert.equal(result.status, 200);
+
+  console.log(`Application response: HTTP ${result.status}`);
+}
+
+/* ==================================================
+   PAGE HEALTH MONITORING
+================================================== */
+
+function attachPageHealthMonitoring() {
+  assert.ok(page, "Browser page is unavailable.");
+
+  pageHealth = observePageHealth(page);
+
+  page.on("crash", () => {
+    console.error(`PAGE CRASH during: ${activeStep}`);
   });
 
-  expect(response.status).toBe(200);
-
-  await response.arrayBuffer();
-
-  console.log(`Application response: HTTP ${response.status}`);
+  page.on("pageerror", (error) => {
+    console.error(`PAGE ERROR: ${error.message}`);
+  });
 }
+
+function assertPageHealthy() {
+  assert.ok(pageHealth, "Page health monitoring was not initialized.");
+
+  pageHealth.assertHealthy();
+}
+
+/* ==================================================
+   VISUAL STABILITY
+================================================== */
 
 async function waitForVisualStability() {
   await page.evaluate(async () => {
@@ -164,7 +258,30 @@ async function waitForVisualStability() {
   );
 }
 
+/* ==================================================
+   THEME AND HYDRATION
+================================================== */
+
+async function waitForHydration() {
+  await expect(page.locator(".animation-preference-control")).toHaveAttribute(
+    "data-hydrated",
+    "true",
+    {
+      timeout: TIMEOUT,
+    },
+  );
+
+  await expect(page.locator('.theme-switcher[data-hydrated="true"]')).toBeVisible({
+    timeout: TIMEOUT,
+  });
+
+  console.log("Animation hydration: PASS");
+  console.log("Theme hydration: PASS");
+}
+
 async function selectTheme(theme) {
+  assert.ok(["dark", "light"].includes(theme), `Unsupported theme: ${theme}`);
+
   const button = page.locator(".theme-option").filter({
     hasText: new RegExp(`^${theme}$`, "i"),
   });
@@ -184,7 +301,13 @@ async function selectTheme(theme) {
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme, {
     timeout: TIMEOUT,
   });
+
+  console.log(`Resolved theme: ${theme}`);
 }
+
+/* ==================================================
+   MOBILE NAVIGATION
+================================================== */
 
 async function openMobileDrawer() {
   const menuButton = page
@@ -231,23 +354,37 @@ async function openMobileDrawer() {
     )
     .toBe(true);
 
-  await expect(
-    dialog.getByRole("navigation", {
-      name: "Mobile primary navigation",
-    }),
-  ).toBeVisible();
+  const navigation = dialog.getByRole("navigation", {
+    name: "Mobile primary navigation",
+  });
 
-  await expect(
-    dialog.getByRole("button", {
-      name: "Close navigation menu",
-    }),
-  ).toBeVisible();
+  const closeButton = dialog.getByRole("button", {
+    name: "Close navigation menu",
+  });
+
+  await expect(navigation).toBeVisible();
+
+  await expect(closeButton).toBeVisible();
+
+  await expect(closeButton).toBeEnabled();
+
+  await expect(closeButton).toBeFocused({
+    timeout: TIMEOUT,
+  });
+
+  await expect(menuButton).toHaveAttribute("aria-expanded", "true");
 
   console.log("Native dialog state: OPEN");
   console.log("Native modal state: TRUE");
   console.log("Dialog accessible name: PASS");
   console.log("Mobile navigation visibility: PASS");
+  console.log("Initial drawer focus: PASS");
+  console.log("Menu expanded state: PASS");
 }
+
+/* ==================================================
+   PAGE DIAGNOSTICS
+================================================== */
 
 async function collectPageDiagnostics() {
   return page.evaluate(() => ({
@@ -273,18 +410,53 @@ async function collectPageDiagnostics() {
 
     mobileDrawerModal:
       document.querySelector("dialog#portfolio-mobile-navigation")?.matches(":modal") ?? false,
+
+    focusInsideDrawer:
+      document
+        .querySelector("dialog#portfolio-mobile-navigation")
+        ?.contains(document.activeElement) ?? false,
   }));
 }
+
+function verifyPageDiagnostics(diagnostics, scenario) {
+  expect(diagnostics.theme).toBe(scenario.theme);
+
+  expect(diagnostics.viewportWidth).toBeGreaterThan(0);
+
+  expect(diagnostics.documentWidth).toBeLessThanOrEqual(diagnostics.viewportWidth + 1);
+
+  if (scenario.drawer) {
+    expect(diagnostics.dialogCount).toBe(1);
+
+    expect(diagnostics.openDialogCount).toBe(1);
+
+    expect(diagnostics.mobileDrawerModal).toBe(true);
+
+    expect(diagnostics.focusInsideDrawer).toBe(true);
+  } else {
+    expect(diagnostics.dialogCount).toBe(0);
+  }
+
+  if (analysisMode === "legacy") {
+    expect(diagnostics.iframeCount).toBe(0);
+  }
+}
+
+/* ==================================================
+   ACCESSIBILITY SCANNING
+================================================== */
 
 async function runAccessibilityScan() {
   const builder = new AxeBuilder({
     page,
-  }).withTags(WCAG_TAGS);
+  }).withTags([...WCAG_TAGS]);
 
   if (analysisMode === "legacy") {
-    if (typeof builder.setLegacyMode !== "function") {
-      throw new Error("Installed AxeBuilder does not support legacy mode.");
-    }
+    assert.equal(
+      typeof builder.setLegacyMode,
+      "function",
+      "Installed AxeBuilder does not support legacy mode.",
+    );
 
     builder.setLegacyMode(true);
   }
@@ -303,10 +475,7 @@ async function runAccessibilityScan() {
 }
 
 function printAccessibilityResults(result) {
-  console.log("");
-  console.log("========================================");
-  console.log("AXE ACCESSIBILITY RESULTS");
-  console.log("========================================");
+  heading("AXE ACCESSIBILITY RESULTS");
 
   console.log(`Passed rules: ${result.passes.length}`);
 
@@ -323,7 +492,9 @@ function printAccessibilityResults(result) {
 
     console.log(`RULE: ${violation.id}`);
     console.log(`IMPACT: ${violation.impact}`);
+
     console.log(`DESCRIPTION: ${violation.description}`);
+
     console.log(`HELP: ${violation.help}`);
     console.log(`HELP URL: ${violation.helpUrl}`);
 
@@ -347,6 +518,58 @@ function printAccessibilityResults(result) {
   }
 }
 
+/* ==================================================
+   SCENARIO STEP INVENTORY
+================================================== */
+
+function expectedStepInventory(scenario) {
+  const steps = [
+    "Verify production server",
+    "Launch independent browser",
+    "Create browser context",
+    "Create browser page",
+    "Navigate to portfolio homepage",
+    "Verify portfolio content",
+    "Wait for application hydration",
+    `Select ${scenario.theme} theme`,
+  ];
+
+  if (scenario.drawer) {
+    steps.push("Open mobile navigation drawer");
+  }
+
+  steps.push(
+    "Wait for visual stability",
+    "Collect pre-scan page diagnostics",
+    "Execute axe accessibility scan",
+    "Verify accessibility acceptance",
+    "Close browser context",
+    "Close browser",
+  );
+
+  return steps;
+}
+
+function verifyStepInventory(scenario) {
+  const expected = expectedStepInventory(scenario);
+
+  assert.deepEqual(completedSteps, expected, "Accessibility validation step inventory mismatch.");
+
+  assert.equal(
+    new Set(completedSteps).size,
+    expected.length,
+    "Duplicate accessibility validation steps detected.",
+  );
+
+  verifyScenarioCounts(completedSteps.length, completedSteps.length, 0, expected.length);
+
+  console.log(`Step inventory: ${completedSteps.length}/${expected.length} PASS`);
+}
+
+/* ==================================================
+   RESOURCE CLEANUP
+================================================== */
+
 async function cleanup() {
   let cleanupPassed = true;
 
@@ -356,7 +579,7 @@ async function cleanup() {
     } catch (error) {
       cleanupPassed = false;
 
-      console.error(`CONTEXT CLEANUP ERROR: ${error.message}`);
+      recordFailure("Close browser context", error);
     } finally {
       context = null;
     }
@@ -368,64 +591,135 @@ async function cleanup() {
     } catch (error) {
       cleanupPassed = false;
 
-      console.error(`BROWSER CLEANUP ERROR: ${error.message}`);
+      recordFailure("Close browser", error);
     } finally {
       browser = null;
     }
   }
 
+  page = null;
+
   return cleanupPassed;
 }
 
+/* ==================================================
+   FINAL ACCEPTANCE REPORT
+================================================== */
+
+function printFinalSummary(scenario) {
+  heading("FINAL ACCESSIBILITY VALIDATION SUMMARY");
+
+  const runtimeErrors = pageHealth?.runtimeErrors.length ?? 0;
+
+  const crashes = pageHealth?.crashes.length ?? 0;
+
+  console.log(`Browser: ${browserIdentity?.engine || engineName}`);
+
+  console.log(`Browser version: ${browserIdentity?.version || "unknown"}`);
+
+  console.log(`Scenario: ${scenarioId}`);
+
+  console.log(`Analysis mode: ${analysisMode}`);
+
+  console.log(`Expected steps: ${expectedStepInventory(scenario).length}`);
+
+  console.log(`Completed steps: ${completedSteps.length}`);
+
+  console.log(`Page crashed: ${crashes > 0}`);
+
+  console.log(`Runtime errors: ${runtimeErrors}`);
+
+  console.log(`Recorded failures: ${failures.length}`);
+
+  for (const failure of failures) {
+    console.log(`Failure step: ${failure.step}`);
+
+    console.log(`Failure message: ${failure.message}`);
+  }
+
+  if (validationPassed) {
+    const result = {
+      engine: browserIdentity.engine,
+
+      version: browserIdentity.version,
+
+      scenario: scenarioId,
+
+      mode: analysisMode,
+
+      expectedSteps: expectedStepInventory(scenario).length,
+
+      completedSteps: completedSteps.length,
+
+      passedRules: accessibilityResult.passes.length,
+
+      violations: accessibilityResult.violations.length,
+
+      manualReviewCandidates: accessibilityResult.incomplete.length,
+
+      inapplicableRules: accessibilityResult.inapplicable.length,
+
+      runtimeErrors,
+
+      crashes,
+
+      cleanupPassed: true,
+
+      status: "PASS",
+    };
+
+    console.log(`ACCESSIBILITY_RESULT ${JSON.stringify(result)}`);
+  }
+
+  console.log(`${scenarioId}: ${validationPassed ? "PASS" : "FAIL"}`);
+
+  console.log(`FINAL RESULT: ${validationPassed ? "PASS" : "NOT ACCEPTED"}`);
+
+  process.exitCode = validationPassed ? 0 : 1;
+}
+
+/* ==================================================
+   MAIN VALIDATION
+================================================== */
+
 async function main() {
-  if (!Object.hasOwn(BROWSERS, engineName)) {
-    throw new Error(`Unsupported browser: ${engineName}`);
-  }
+  validateArguments();
 
-  if (!Object.hasOwn(SCENARIOS, scenarioId)) {
-    throw new Error(`Unsupported scenario: ${scenarioId}`);
-  }
-
-  if (!["standard", "legacy"].includes(analysisMode)) {
-    throw new Error(`Unsupported analysis mode: ${analysisMode}`);
-  }
-
-  const browserType = BROWSERS[engineName];
   const scenario = SCENARIOS[scenarioId];
 
-  console.log("========================================");
-  console.log("ISOLATED ACCESSIBILITY VALIDATION");
-  console.log("========================================");
+  heading("ISOLATED ACCESSIBILITY VALIDATION");
 
   console.log(`Scenario: ${scenarioId}`);
 
   console.log(`Description: ${scenario.description}`);
 
   console.log(`Requested browser: ${engineName}`);
+
   console.log(`Analysis mode: ${analysisMode}`);
-  console.log(`Target: ${BASE_URL}`);
+
+  console.log(`Target: ${baseURL}`);
 
   console.log(`Generated: ${new Date().toISOString()}`);
 
   printMemory("initial");
 
   try {
-    await runStep("Verify production server", verifyServer);
+    await runStep("Verify production server", verifyServer, TIMEOUT + 1000);
 
-    browser = await runStep("Launch independent browser", () =>
-      browserType.launch({
-        headless: true,
-        timeout: TIMEOUT,
-      }),
+    browser = await runStep(
+      "Launch independent browser",
+      () =>
+        launchValidationBrowser({
+          timeout: TIMEOUT,
+        }),
+      TIMEOUT + 1000,
     );
 
-    const actualEngine = browser.browserType().name();
+    browserIdentity = verifyBrowserIdentity(browser, engineName);
 
-    console.log(`Actual browser engine: ${actualEngine}`);
+    console.log(`Verified browser engine: ${browserIdentity.engine}`);
 
-    console.log(`Browser version: ${browser.version()}`);
-
-    expect(actualEngine).toBe(engineName);
+    console.log(`Browser version: ${browserIdentity.version}`);
 
     context = await runStep("Create browser context", () =>
       browser.newContext({
@@ -440,7 +734,9 @@ async function main() {
             },
 
         javaScriptEnabled: true,
+
         colorScheme: "dark",
+
         reducedMotion: "no-preference",
       }),
     );
@@ -451,33 +747,29 @@ async function main() {
 
     page = await runStep("Create browser page", () => context.newPage());
 
-    page.on("crash", () => {
-      pageCrashed = true;
+    attachPageHealthMonitoring();
 
-      console.error(`PAGE CRASH during: ${activeStep}`);
-    });
+    await runStep(
+      "Navigate to portfolio homepage",
+      async () => {
+        const response = await page.goto(baseURL, {
+          waitUntil: "domcontentloaded",
 
-    page.on("pageerror", (error) => {
-      runtimeErrors.push(error.message);
+          timeout: TIMEOUT,
+        });
 
-      console.error(`PAGE ERROR: ${error.message}`);
-    });
+        expect(response).not.toBeNull();
 
-    await runStep("Navigate to portfolio homepage", async () => {
-      const response = await page.goto(BASE_URL, {
-        waitUntil: "domcontentloaded",
-        timeout: TIMEOUT,
-      });
-
-      expect(response).not.toBeNull();
-
-      expect([200, 304]).toContain(response.status());
-    });
+        expect([200, 304]).toContain(response.status());
+      },
+      TIMEOUT + 1000,
+    );
 
     await runStep("Verify portfolio content", async () => {
       await expect(
         page.getByRole("heading", {
           name: "Upetha Laksiluni",
+
           exact: true,
         }),
       ).toBeVisible({
@@ -485,17 +777,9 @@ async function main() {
       });
     });
 
-    await runStep("Wait for animation control hydration", async () => {
-      await expect(page.locator(".animation-preference-control")).toHaveAttribute(
-        "data-hydrated",
-        "true",
-        {
-          timeout: TIMEOUT,
-        },
-      );
-    });
+    await runStep("Wait for application hydration", waitForHydration, 20000);
 
-    await runStep(`Select ${scenario.theme} theme`, () => selectTheme(scenario.theme));
+    await runStep(`Select ${scenario.theme} theme`, () => selectTheme(scenario.theme), 20000);
 
     if (scenario.drawer) {
       await runStep("Open mobile navigation drawer", openMobileDrawer, 20000);
@@ -508,103 +792,83 @@ async function main() {
 
       console.log(JSON.stringify(diagnostics, null, 2));
 
-      expect(diagnostics.theme).toBe(scenario.theme);
+      verifyPageDiagnostics(diagnostics, scenario);
 
-      expect(diagnostics.documentWidth).toBeLessThanOrEqual(diagnostics.viewportWidth + 1);
-
-      if (scenario.drawer) {
-        expect(diagnostics.dialogCount).toBe(1);
-
-        expect(diagnostics.openDialogCount).toBe(1);
-
-        expect(diagnostics.mobileDrawerModal).toBe(true);
-      } else {
-        expect(diagnostics.dialogCount).toBe(0);
-      }
-
-      if (analysisMode === "legacy") {
-        expect(diagnostics.iframeCount).toBe(0);
-      }
+      assertPageHealthy();
     });
 
-    const result = await runStep(
+    accessibilityResult = await runStep(
       "Execute axe accessibility scan",
       runAccessibilityScan,
       SCAN_TIMEOUT,
     );
 
-    printAccessibilityResults(result);
+    printAccessibilityResults(accessibilityResult);
 
     await runStep("Verify accessibility acceptance", async () => {
-      expect(result.passes.length).toBeGreaterThan(0);
+      expect(accessibilityResult.passes.length).toBeGreaterThan(0);
 
-      expect(result.violations, JSON.stringify(result.violations, null, 2)).toEqual([]);
+      expect(
+        accessibilityResult.violations,
+        JSON.stringify(accessibilityResult.violations, null, 2),
+      ).toEqual([]);
 
-      expect(pageCrashed).toBe(false);
+      const diagnostics = await collectPageDiagnostics();
 
-      expect(runtimeErrors).toEqual([]);
+      verifyPageDiagnostics(diagnostics, scenario);
 
-      if (scenario.drawer || analysisMode === "legacy") {
-        const diagnostics = await collectPageDiagnostics();
+      assertPageHealthy();
 
-        if (scenario.drawer) {
-          expect(diagnostics.mobileDrawerModal).toBe(true);
-
-          expect(diagnostics.dialogCount).toBe(1);
-        }
-
-        if (analysisMode === "legacy") {
-          expect(diagnostics.iframeCount).toBe(0);
-        }
+      if (accessibilityResult.incomplete.length > 0) {
+        console.warn("Manual accessibility review candidates remain.");
       }
     });
 
     validationPassed = true;
   } catch (error) {
-    failure = {
-      step: activeStep,
-      message: error.message,
-    };
-
-    console.error("");
-
-    console.error(`FAILED STEP: ${failure.step}`);
-
-    console.error(error);
+    recordFailure(activeStep, error);
 
     validationPassed = false;
   } finally {
     const cleanupPassed = await cleanup();
 
-    validationPassed =
-      validationPassed && cleanupPassed && !pageCrashed && runtimeErrors.length === 0;
+    if (!cleanupPassed) {
+      validationPassed = false;
+    }
+
+    if (pageHealth) {
+      try {
+        assertPageHealthy();
+      } catch (error) {
+        recordFailure("Final page health verification", error);
+
+        validationPassed = false;
+      }
+    } else {
+      validationPassed = false;
+    }
   }
 
-  console.log("");
-  console.log("========================================");
-  console.log("FINAL ACCESSIBILITY VALIDATION SUMMARY");
-  console.log("========================================");
+  if (validationPassed) {
+    try {
+      verifyStepInventory(scenario);
 
-  console.log(`Browser: ${engineName}`);
-  console.log(`Scenario: ${scenarioId}`);
-  console.log(`Analysis mode: ${analysisMode}`);
-  console.log(`Completed steps: ${completedSteps}`);
-  console.log(`Page crashed: ${pageCrashed}`);
+      assert.ok(browserIdentity?.version, "Browser version evidence is missing.");
 
-  console.log(`Runtime errors: ${runtimeErrors.length}`);
+      assert.equal(failures.length, 0, "Validation failures were recorded.");
+    } catch (error) {
+      recordFailure("Final acceptance reconciliation", error);
 
-  if (failure) {
-    console.log(`Failure step: ${failure.step}`);
-
-    console.log(`Failure message: ${failure.message}`);
+      validationPassed = false;
+    }
   }
 
-  console.log(`${scenarioId}: ${validationPassed ? "PASS" : "FAIL"}`);
-
-  console.log(`FINAL RESULT: ${validationPassed ? "PASS" : "NOT ACCEPTED"}`);
-
-  process.exitCode = validationPassed ? 0 : 1;
+  printFinalSummary(scenario);
 }
+
+/* ==================================================
+   EXECUTION WATCHDOG
+================================================== */
 
 const watchdog = setTimeout(() => {
   console.error(`BLOCKED: Total execution timeout of ${TOTAL_TIMEOUT}ms exceeded.`);
@@ -616,14 +880,18 @@ const watchdog = setTimeout(() => {
   process.exit(2);
 }, TOTAL_TIMEOUT);
 
+/* ==================================================
+   EXECUTION ENTRY POINT
+================================================== */
+
 main()
   .catch((error) => {
-    console.error(error);
+    recordFailure(activeStep, error);
 
     console.error("FINAL RESULT: NOT ACCEPTED");
 
     process.exitCode = 1;
   })
   .finally(() => {
-    watchdog.unref();
+    clearTimeout(watchdog);
   });

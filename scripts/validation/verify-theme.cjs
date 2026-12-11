@@ -1,13 +1,25 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { chromium } = require("@playwright/test");
+
+const {
+  resolveBaseURL,
+  verifyApplication,
+  launchValidationBrowser,
+  verifyBrowserIdentity,
+  observePageHealth,
+  verifyScenarioCounts,
+} = require("./browser-runtime.cjs");
 
 /* ==================================================
    VALIDATION CONFIGURATION
 ================================================== */
 
-const BASE_URL = process.env.PORTFOLIO_TEST_URL || "http://localhost:3000";
+const SUITE_ID = "THEME";
+
+const EXPECTED_TEST_COUNT = 14;
+
+const BASE_URL = resolveBaseURL();
 
 const STORAGE_KEY = "upetha-portfolio-theme";
 
@@ -15,7 +27,11 @@ const TIMEOUT = 8000;
 
 const results = [];
 
+const pageHealthRegistry = new WeakMap();
+
 let browser;
+
+let suiteIdentity;
 
 /* ==================================================
    LOGGING
@@ -29,44 +45,12 @@ function heading(title) {
 }
 
 /* ==================================================
-   SERVER AVAILABILITY PREFLIGHT
-================================================== */
-
-async function verifyServerAvailability() {
-  console.log(`Checking application: ${BASE_URL}`);
-
-  let response;
-
-  try {
-    response = await fetch(BASE_URL, {
-      signal: AbortSignal.timeout(TIMEOUT),
-      cache: "no-store",
-    });
-  } catch (error) {
-    throw new Error(
-      "Development server is unavailable.\n" +
-        `Target: ${BASE_URL}\n` +
-        `Reason: ${error.message}\n` +
-        "Start npm.cmd run dev in a separate terminal.",
-    );
-  }
-
-  if (!response.ok) {
-    throw new Error(`Application returned HTTP ${response.status}.`);
-  }
-
-  const html = await response.text();
-
-  assert.ok(html.includes("Upetha Laksiluni"), "The expected portfolio application was not found.");
-
-  console.log(`PASS: Application available | HTTP ${response.status}`);
-}
-
-/* ==================================================
    BROWSER CONTEXT
 ================================================== */
 
 async function createContext(options = {}) {
+  assert.ok(browser, "Validation browser is unavailable.");
+
   const context = await browser.newContext({
     viewport: {
       width: 1440,
@@ -83,6 +67,75 @@ async function createContext(options = {}) {
   context.setDefaultNavigationTimeout(TIMEOUT);
 
   return context;
+}
+
+/* ==================================================
+   PAGE HEALTH MONITORING
+================================================== */
+
+function registerPageHealth(page) {
+  const existingHealth = pageHealthRegistry.get(page);
+
+  if (existingHealth) {
+    return existingHealth;
+  }
+
+  const health = observePageHealth(page);
+
+  const consoleErrors = [];
+
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      consoleErrors.push(message.text());
+    }
+  });
+
+  const pageHealth = {
+    health,
+    consoleErrors,
+  };
+
+  pageHealthRegistry.set(page, pageHealth);
+
+  return pageHealth;
+}
+
+async function createPage(context) {
+  const page = await context.newPage();
+
+  registerPageHealth(page);
+
+  return page;
+}
+
+function assertPageHealthy(page, options = {}) {
+  const pageHealth = pageHealthRegistry.get(page);
+
+  assert.ok(pageHealth, "Page health monitoring was not registered.");
+
+  pageHealth.health.assertHealthy();
+
+  if (options.checkConsole === true) {
+    assert.equal(pageHealth.consoleErrors.length, 0, pageHealth.consoleErrors.join("\n"));
+  }
+}
+
+function getPageErrors(page) {
+  const pageHealth = pageHealthRegistry.get(page);
+
+  if (!pageHealth) {
+    return {
+      runtimeErrors: [],
+      consoleErrors: [],
+      crashes: [],
+    };
+  }
+
+  return {
+    runtimeErrors: [...pageHealth.health.runtimeErrors],
+    consoleErrors: [...pageHealth.consoleErrors],
+    crashes: [...pageHealth.health.crashes],
+  };
 }
 
 /* ==================================================
@@ -141,6 +194,7 @@ async function waitForThemeReady(page) {
 
 async function expectTheme(page, expectedPreference, expectedTheme) {
   await waitForThemeReady(page);
+
   await page.waitForFunction(
     ({ preference, theme }) => {
       const root = document.documentElement;
@@ -196,6 +250,7 @@ async function expectTheme(page, expectedPreference, expectedTheme) {
 
 async function selectTheme(page, theme) {
   await waitForThemeReady(page);
+
   await page
     .getByRole("group", {
       name: "Colour theme preference",
@@ -228,133 +283,183 @@ async function expectStoredTheme(page, expectedTheme) {
 }
 
 /* ==================================================
+   FAILURE DIAGNOSTICS
+================================================== */
+
+async function printFailureDiagnostics(page) {
+  if (!page) {
+    return;
+  }
+
+  if (!page.isClosed()) {
+    try {
+      console.log(
+        "      Browser state:",
+        JSON.stringify(
+          await page.evaluate(() => ({
+            preference: document.documentElement.getAttribute("data-theme-preference"),
+
+            theme: document.documentElement.getAttribute("data-theme"),
+
+            buttons: Array.from(
+              document.querySelectorAll(".theme-option"),
+
+              (button) => ({
+                text: button.textContent.trim(),
+
+                pressed: button.getAttribute("aria-pressed"),
+              }),
+            ),
+
+            stored: localStorage.getItem("upetha-portfolio-theme"),
+
+            readyState: document.readyState,
+
+            hydrated: document.querySelector(".theme-switcher")?.getAttribute("data-hydrated"),
+          })),
+        ),
+      );
+    } catch (diagnosticError) {
+      console.log("      Diagnostic unavailable:", diagnosticError.message);
+    }
+  }
+
+  const errors = getPageErrors(page);
+
+  console.log("      Runtime errors:", JSON.stringify(errors.runtimeErrors));
+
+  console.log("      Console errors:", JSON.stringify(errors.consoleErrors));
+
+  console.log("      Page crashes:", JSON.stringify(errors.crashes));
+}
+
+/* ==================================================
    ISOLATED TEST RUNNER
 ================================================== */
 
 async function runTest(id, description, callback) {
   let context;
+
   let page;
-  const runtimeErrors = [];
+
+  let failure = null;
 
   try {
     context = await createContext();
 
-    page = await context.newPage();
-
-    page.on("pageerror", (error) => {
-      runtimeErrors.push(error.message);
-    });
-
-    page.on("console", (message) => {
-      if (message.type() === "error") {
-        runtimeErrors.push(message.text());
-      }
-    });
+    page = await createPage(context);
 
     await openApplication(page);
+
     await waitForThemeReady(page);
 
     await callback({
       page,
       context,
-      runtimeErrors,
     });
 
-    results.push({
-      id,
-      description,
-      passed: true,
-    });
+    /*
+     * All scenarios must be free from JavaScript runtime
+     * errors and browser crashes.
+     *
+     * TH-013 intentionally requests an HTTP 404 page.
+     * Console errors caused by that expected response
+     * must not be treated as JavaScript runtime errors.
+     */
 
-    console.log(`PASS: ${id} | ${description}`);
+    assertPageHealthy(page, {
+      checkConsole: id !== "TH-013",
+    });
   } catch (error) {
-    if (page && !page.isClosed()) {
+    failure = error;
+
+    await printFailureDiagnostics(page);
+  } finally {
+    if (context) {
       try {
-        console.log(
-          "      Browser state:",
-          JSON.stringify(
-            await page.evaluate(() => ({
-              preference: document.documentElement.getAttribute("data-theme-preference"),
-              theme: document.documentElement.getAttribute("data-theme"),
-              buttons: Array.from(document.querySelectorAll(".theme-option"), (button) => ({
-                text: button.textContent.trim(),
-                pressed: button.getAttribute("aria-pressed"),
-              })),
-              stored: localStorage.getItem("upetha-portfolio-theme"),
-              readyState: document.readyState,
-              hydrated: document.querySelector(".theme-switcher")?.getAttribute("data-hydrated"),
-            })),
-          ),
-        );
-      } catch (diagnosticError) {
-        console.log("      Diagnostic unavailable:", diagnosticError.message);
+        await context.close();
+      } catch (cleanupError) {
+        console.log("      Context cleanup failed:", cleanupError.message);
+
+        if (!failure) {
+          failure = cleanupError;
+        }
       }
     }
-    console.log("      Runtime errors:", JSON.stringify(runtimeErrors));
+  }
+
+  if (failure) {
     results.push({
       id,
       description,
       passed: false,
-      error: error.message,
+      error: failure.message,
     });
 
     console.log(`FAIL: ${id} | ${description}`);
 
-    console.log(`      ${error.message}`);
-  } finally {
-    if (context) {
-      await context.close();
-    }
+    console.log(`      ${failure.message}`);
+
+    return;
   }
+
+  results.push({
+    id,
+    description,
+    passed: true,
+  });
+
+  console.log(`PASS: ${id} | ${description}`);
 }
 
 /* ==================================================
-   MAIN VALIDATION
+   ENVIRONMENT PREFLIGHT
 ================================================== */
 
-async function main() {
-  heading("PORTFOLIO THEME BROWSER VALIDATION");
-
-  console.log(`Generated: ${new Date().toISOString()}`);
-
-  console.log(`Target: ${BASE_URL}`);
-
-  console.log(`Operation timeout: ${TIMEOUT}ms`);
-
-  /* ----------------------------------------------
-     PRE-FLIGHT CHECKS
-  ---------------------------------------------- */
-
+async function runPreflight() {
   heading("1. ENVIRONMENT PREFLIGHT");
 
-  await verifyServerAvailability();
+  await verifyApplication(BASE_URL, TIMEOUT);
 
-  browser = await chromium.launch({
-    headless: true,
-  });
+  browser = await launchValidationBrowser();
 
-  console.log("PASS: Chromium launched successfully.");
+  suiteIdentity = verifyBrowserIdentity(browser);
+
+  console.log(`PASS: ${suiteIdentity.engine} launched successfully.`);
 
   const preflightContext = await createContext();
 
   try {
-    const preflightPage = await preflightContext.newPage();
+    const preflightPage = await createPage(preflightContext);
 
     await openApplication(preflightPage);
+
     await waitForThemeReady(preflightPage);
+
+    assertPageHealthy(preflightPage, {
+      checkConsole: true,
+    });
 
     console.log("PASS: Portfolio homepage loaded.");
 
     console.log("PASS: Theme controls available.");
+
+    console.log("PASS: Preflight page health.");
   } finally {
     await preflightContext.close();
   }
+}
+
+/* ==================================================
+   THEME TEST CASES
+================================================== */
+
+async function runThemeTests() {
+  heading("2. THEME BEHAVIOUR TESTS");
 
   /* ----------------------------------------------
-     THEME TEST CASES
+     TH-001
   ---------------------------------------------- */
-
-  heading("2. THEME BEHAVIOUR TESTS");
 
   await runTest(
     "TH-001",
@@ -364,6 +469,10 @@ async function main() {
       await expectTheme(page, "dark", "dark");
     },
   );
+
+  /* ----------------------------------------------
+     TH-002
+  ---------------------------------------------- */
 
   await runTest(
     "TH-002",
@@ -377,6 +486,10 @@ async function main() {
       await expectStoredTheme(page, "light");
     },
   );
+
+  /* ----------------------------------------------
+     TH-003
+  ---------------------------------------------- */
 
   await runTest(
     "TH-003",
@@ -399,6 +512,10 @@ async function main() {
     },
   );
 
+  /* ----------------------------------------------
+     TH-004
+  ---------------------------------------------- */
+
   await runTest(
     "TH-004",
     "Dark theme selection",
@@ -416,6 +533,10 @@ async function main() {
     },
   );
 
+  /* ----------------------------------------------
+     TH-005
+  ---------------------------------------------- */
+
   await runTest(
     "TH-005",
     "System theme follows dark OS preference",
@@ -432,6 +553,10 @@ async function main() {
       await expectStoredTheme(page, "system");
     },
   );
+
+  /* ----------------------------------------------
+     TH-006
+  ---------------------------------------------- */
 
   await runTest(
     "TH-006",
@@ -458,6 +583,10 @@ async function main() {
     },
   );
 
+  /* ----------------------------------------------
+     TH-007
+  ---------------------------------------------- */
+
   await runTest(
     "TH-007",
     "Theme synchronizes between browser tabs",
@@ -469,7 +598,7 @@ async function main() {
 
       await expectStoredTheme(page, "system");
 
-      const secondPage = await context.newPage();
+      const secondPage = await createPage(context);
 
       try {
         await openApplication(secondPage);
@@ -481,11 +610,19 @@ async function main() {
         await expectTheme(page, "light", "light");
 
         await expectTheme(secondPage, "light", "light");
+
+        assertPageHealthy(secondPage, {
+          checkConsole: true,
+        });
       } finally {
         await secondPage.close();
       }
     },
   );
+
+  /* ----------------------------------------------
+     TH-008
+  ---------------------------------------------- */
 
   await runTest(
     "TH-008",
@@ -526,6 +663,10 @@ async function main() {
     },
   );
 
+  /* ----------------------------------------------
+     TH-009
+  ---------------------------------------------- */
+
   await runTest(
     "TH-009",
     "Mobile viewport has no horizontal overflow",
@@ -562,6 +703,10 @@ async function main() {
     },
   );
 
+  /* ----------------------------------------------
+     TH-010
+  ---------------------------------------------- */
+
   await runTest(
     "TH-010",
     "Reduced-motion preference is respected",
@@ -592,6 +737,10 @@ async function main() {
     },
   );
 
+  /* ----------------------------------------------
+     TH-011
+  ---------------------------------------------- */
+
   await runTest(
     "TH-011",
     "GitHub profile link remains correct",
@@ -614,34 +763,44 @@ async function main() {
     },
   );
 
+  /* ----------------------------------------------
+     TH-012
+  ---------------------------------------------- */
+
   await runTest(
     "TH-012",
     "No homepage runtime or console errors",
 
-    async ({ page, runtimeErrors }) => {
+    async ({ page }) => {
       console.log("      TH-012: Checking expected theme");
+
       await expectTheme(page, "dark", "dark");
 
       console.log("      TH-012: Selecting light");
+
       await selectTheme(page, "light");
 
       console.log("      TH-012: Checking expected theme");
+
       await expectTheme(page, "light", "light");
 
       console.log("      TH-012: Selecting dark");
+
       await selectTheme(page, "dark");
 
       console.log("      TH-012: Checking expected theme");
+
       await expectTheme(page, "dark", "dark");
 
-      assert.equal(
-        runtimeErrors.length,
-        0,
-
-        runtimeErrors.join("\n"),
-      );
+      assertPageHealthy(page, {
+        checkConsole: true,
+      });
     },
   );
+
+  /* ----------------------------------------------
+     TH-013
+  ---------------------------------------------- */
 
   await runTest(
     "TH-013",
@@ -653,6 +812,15 @@ async function main() {
       await expectTheme(page, "light", "light");
 
       await expectStoredTheme(page, "light");
+
+      /*
+       * Verify the homepage is healthy before the
+       * intentional navigation to a missing route.
+       */
+
+      assertPageHealthy(page, {
+        checkConsole: true,
+      });
 
       const response = await page.goto(
         new URL("/theme-validation-not-found", BASE_URL).href,
@@ -688,8 +856,22 @@ async function main() {
           timeout: TIMEOUT,
         },
       );
+
+      /*
+       * The expected HTTP 404 may produce a browser
+       * console error. JavaScript runtime errors and
+       * browser crashes must still fail this scenario.
+       */
+
+      assertPageHealthy(page);
+
+      console.log("      Expected HTTP 404 response verified.");
     },
   );
+
+  /* ----------------------------------------------
+     TH-014
+  ---------------------------------------------- */
 
   await runTest(
     "TH-014",
@@ -706,32 +888,43 @@ async function main() {
 
       const restoredContext = await createContext({
         storageState: savedState,
+
         colorScheme: "dark",
       });
 
       try {
-        const restoredPage = await restoredContext.newPage();
+        const restoredPage = await createPage(restoredContext);
 
         await openApplication(restoredPage);
 
         await expectTheme(restoredPage, "light", "light");
+
+        assertPageHealthy(restoredPage, {
+          checkConsole: true,
+        });
       } finally {
         await restoredContext.close();
       }
     },
   );
+}
 
-  /* ----------------------------------------------
-     FINAL RESULTS
-  ---------------------------------------------- */
+/* ==================================================
+   FINAL RESULT VALIDATION
+================================================== */
 
+function summarizeResults() {
   heading("3. FINAL THEME VALIDATION SUMMARY");
+
+  const total = results.length;
 
   const passed = results.filter((result) => result.passed).length;
 
-  const failed = results.length - passed;
+  const failed = total - passed;
 
-  console.log(`Total tests: ${results.length}`);
+  console.log(`Expected tests: ${EXPECTED_TEST_COUNT}`);
+
+  console.log(`Total tests: ${total}`);
 
   console.log(`Passed: ${passed}`);
 
@@ -739,6 +932,7 @@ async function main() {
 
   if (failed > 0) {
     console.log("");
+
     console.log("FAILED TESTS");
 
     for (const result of results) {
@@ -750,35 +944,122 @@ async function main() {
     }
   }
 
-  const successful = results.length === 14 && failed === 0;
+  /*
+   * Verify that every expected scenario was executed
+   * exactly once and in the expected sequence.
+   */
 
-  console.log("");
+  const expectedIds = Array.from(
+    {
+      length: EXPECTED_TEST_COUNT,
+    },
 
-  console.log(`FINAL RESULT: ${successful ? "PASS" : "FAIL"}`);
+    (_, index) => `TH-${String(index + 1).padStart(3, "0")}`,
+  );
 
-  process.exitCode = successful ? 0 : 1;
+  const executedIds = results.map((result) => result.id);
+
+  assert.deepEqual(executedIds, expectedIds, "Theme scenario inventory mismatch.");
+
+  verifyScenarioCounts(total, passed, failed, EXPECTED_TEST_COUNT);
+
+  assert.ok(suiteIdentity, "Actual browser identity was not recorded.");
+
+  return {
+    suite: SUITE_ID,
+
+    engine: suiteIdentity.engine,
+
+    version: suiteIdentity.version,
+
+    total,
+
+    passed,
+
+    failed,
+  };
+}
+
+/* ==================================================
+   MAIN VALIDATION
+================================================== */
+
+async function main() {
+  heading("PORTFOLIO THEME BROWSER VALIDATION");
+
+  console.log(`Generated: ${new Date().toISOString()}`);
+
+  console.log(`Target: ${BASE_URL}`);
+
+  console.log(`Operation timeout: ${TIMEOUT}ms`);
+
+  console.log(`Suite: ${SUITE_ID}`);
+
+  console.log(`Expected scenarios: ${EXPECTED_TEST_COUNT}`);
+
+  await runPreflight();
+
+  await runThemeTests();
+
+  return summarizeResults();
 }
 
 /* ==================================================
    EXECUTION AND CLEANUP
 ================================================== */
 
-main()
-  .catch((error) => {
-    heading("VALIDATION ABORTED");
+async function execute() {
+  let suiteResult = null;
 
-    console.log(error.message);
+  let failure = null;
 
-    console.log("");
+  try {
+    suiteResult = await main();
+  } catch (error) {
+    failure = error;
+  } finally {
+    if (browser) {
+      try {
+        await browser.close();
+
+        console.log("PASS: Validation browser closed.");
+      } catch (cleanupError) {
+        console.error("Browser cleanup failed:", cleanupError.message);
+
+        if (!failure) {
+          failure = cleanupError;
+        }
+      }
+    }
+  }
+
+  if (failure) {
+    heading("VALIDATION NOT ACCEPTED");
+
+    console.error(failure.message);
 
     console.log(`Tests executed: ${results.length}`);
 
-    console.log("FINAL RESULT: INCOMPLETE");
+    console.log("FINAL RESULT: FAIL");
 
     process.exitCode = 1;
-  })
-  .finally(async () => {
-    if (browser) {
-      await browser.close();
-    }
-  });
+
+    return;
+  }
+
+  assert.ok(suiteResult, "Structured suite result was not generated.");
+
+  console.log("");
+
+  console.log(`SUITE_RESULT ${JSON.stringify(suiteResult)}`);
+
+  console.log("FINAL RESULT: PASS");
+
+  process.exitCode = 0;
+}
+
+execute().catch((error) => {
+  console.error("Unexpected validation failure:", error);
+
+  process.exitCode = 1;
+});

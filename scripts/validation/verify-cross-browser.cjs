@@ -1,64 +1,58 @@
+"use strict";
+
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
-const BROWSERS = ["chromium", "firefox", "webkit"];
+const {
+  SUPPORTED_BROWSERS,
+  resolveBrowserName,
+  resolveBaseURL,
+  verifyApplication,
+  launchValidationBrowser,
+  verifyScenarioCounts,
+} = require("./browser-runtime.cjs");
 
-const SUITES = [
+const SUITES = Object.freeze([
   {
     id: "VIEWPORT",
     file: "verify-viewport-animations.cjs",
-    expectedTests: 13,
+    expected: 13,
   },
   {
     id: "CONTROLS",
     file: "verify-animation-controls.cjs",
-    expectedTests: 20,
+    expected: 20,
   },
   {
     id: "SHELL",
     file: "verify-shell.cjs",
-    expectedTests: 30,
+    expected: 30,
   },
   {
     id: "THEME",
     file: "verify-theme.cjs",
-    expectedTests: 14,
+    expected: 14,
   },
-];
+]);
 
-const CHILD_TIMEOUT = 300000;
+const BASE_URL = resolveBaseURL();
 
-const results = [];
-
-function printHeading(title) {
-  console.log("");
-  console.log("=".repeat(60));
-  console.log(title);
-  console.log("=".repeat(60));
-}
-
-function recordResult(browser, suite, status, detail) {
-  results.push({
-    browser,
-    suite,
-    status,
-    detail,
-  });
-
-  console.log(`${status}: ${browser} | ${suite} | ${detail}`);
-}
-
-function executeChild(args) {
-  return spawnSync(process.execPath, args, {
+function execute(file, args, engine) {
+  const result = spawnSync(process.execPath, [file, ...args], {
     cwd: process.cwd(),
+
+    env: {
+      ...process.env,
+      PORTFOLIO_TEST_BROWSER: engine,
+      PORTFOLIO_TEST_URL: BASE_URL,
+    },
+
     encoding: "utf8",
-    timeout: CHILD_TIMEOUT,
+    timeout: 300000,
     maxBuffer: 10 * 1024 * 1024,
     windowsHide: true,
   });
-}
 
-function printChildOutput(result) {
   if (result.stdout) {
     console.log(result.stdout.trimEnd());
   }
@@ -66,189 +60,135 @@ function printChildOutput(result) {
   if (result.stderr) {
     console.error(result.stderr.trimEnd());
   }
+
+  return result;
 }
 
-async function preflight(browserName) {
-  const { [browserName]: browserType } = require("@playwright/test");
+async function preflight() {
+  await verifyApplication(BASE_URL);
 
-  let browser;
+  const browser = await launchValidationBrowser();
 
-  try {
-    browser = await browserType.launch({
-      headless: true,
-    });
-
-    const context = await browser.newContext();
-    const page = await context.newPage();
-
-    const response = await page.goto("http://localhost:3000", {
-      waitUntil: "domcontentloaded",
-      timeout: 15000,
-    });
-
-    if (!response || response.status() !== 200) {
-      throw new Error(`Unexpected HTTP status: ${response?.status()}`);
-    }
-
-    console.log(`ENGINE: ${browserName} ${browser.version()}`);
-
-    await context.close();
-  } finally {
-    if (browser) {
-      await browser.close();
-    }
-  }
+  await browser.close();
 }
 
-function runBrowserPreflight(browserName) {
-  const result = executeChild([__filename, "--preflight", browserName]);
+function runSuite(engine, suite) {
+  console.log(`\n===== ${engine.toUpperCase()} | ${suite.id} =====`);
 
-  printChildOutput(result);
+  const result = execute(path.join(__dirname, suite.file), [], engine);
 
-  if (result.error) {
+  if (result.error || result.signal) {
     return {
-      passed: false,
-      detail: result.error.message,
+      status: "BLOCKED",
+      detail: result.error?.message || result.signal,
+      passed: 0,
     };
   }
 
-  return {
-    passed: result.status === 0,
-    detail:
-      result.status === 0
-        ? "Browser launched and application returned HTTP 200"
-        : `Preflight exited with status ${result.status}`,
-  };
-}
+  try {
+    if (result.status !== 0) {
+      throw new Error(`Exit status ${result.status}`);
+    }
 
-function installBrowserAdapter(browserName) {
-  const Module = require("node:module");
+    const records = (result.stdout || "")
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("SUITE_RESULT "));
 
-  const originalLoad = Module._load;
+    if (records.length !== 1) {
+      throw new Error(`Expected one suite result, received ${records.length}`);
+    }
 
-  Module._load = function (request, parent, isMain) {
-    const loaded = originalLoad.call(this, request, parent, isMain);
+    const record = JSON.parse(records[0].slice("SUITE_RESULT ".length));
 
     if (
-      request !== "@playwright/test" &&
-      request !== "playwright" &&
-      request !== "playwright-core"
+      record.suite !== suite.id ||
+      record.engine !== engine ||
+      typeof record.version !== "string" ||
+      !record.version.trim()
     ) {
-      return loaded;
+      throw new Error("Suite or browser identity mismatch");
     }
 
-    const selectedBrowser = loaded[browserName];
+    verifyScenarioCounts(record.total, record.passed, record.failed, suite.expected);
 
-    if (!selectedBrowser) {
-      return loaded;
-    }
-
-    return new Proxy(loaded, {
-      get(target, property, receiver) {
-        if (property === "chromium") {
-          return selectedBrowser;
-        }
-
-        return Reflect.get(target, property, receiver);
-      },
-    });
-  };
+    return {
+      status: "PASS",
+      detail: `${record.passed}/${record.total} tests passed`,
+      passed: record.passed,
+    };
+  } catch (error) {
+    return {
+      status: "FAIL",
+      detail: error.message,
+      passed: 0,
+    };
+  }
 }
 
-function runSuiteChild(browserName, suiteId) {
-  const suite = SUITES.find((item) => item.id === suiteId);
+function main() {
+  const [, , mode, requested, suiteId] = process.argv;
 
-  if (!suite) {
+  if (mode === "--preflight") {
+    if (!requested) {
+      throw new Error("A browser engine is required for preflight.");
+    }
+
+    process.env.PORTFOLIO_TEST_BROWSER = resolveBrowserName(requested);
+
+    return preflight();
+  }
+
+  if (mode && mode !== "--suite") {
+    throw new Error(`Unsupported mode: ${mode}`);
+  }
+
+  if (mode === "--suite" && (!requested || !suiteId)) {
+    throw new Error("Usage: --suite <browser> <suite>");
+  }
+
+  const engines = mode ? [resolveBrowserName(requested)] : SUPPORTED_BROWSERS;
+
+  const suites = mode ? SUITES.filter((suite) => suite.id === suiteId) : SUITES;
+
+  if (!suites.length) {
     throw new Error(`Unknown suite: ${suiteId}`);
   }
 
-  installBrowserAdapter(browserName);
+  const results = [];
 
-  const suitePath = path.join(__dirname, suite.file);
+  console.log(`Target: ${BASE_URL}`);
 
-  console.log(`Requested browser engine: ${browserName}`);
+  for (const engine of engines) {
+    const check = execute(__filename, ["--preflight", engine], engine);
 
-  require(suitePath);
-}
+    for (const suite of suites) {
+      const preflightPassed = check.status === 0 && !check.error && !check.signal;
 
-function parseTestCounts(output) {
-  const totalMatches = [...output.matchAll(/^\s*Total(?: tests)?:\s*(\d+)\s*$/gim)];
+      const result = preflightPassed
+        ? runSuite(engine, suite)
+        : {
+            status: "BLOCKED",
+            detail: "Browser/application preflight failed",
+            passed: 0,
+          };
 
-  const passedMatches = [...output.matchAll(/^\s*Passed:\s*(\d+)\s*$/gim)];
-
-  const failedMatches = [...output.matchAll(/^\s*Failed:\s*(\d+)\s*$/gim)];
-
-  if (totalMatches.length === 0 || passedMatches.length === 0 || failedMatches.length === 0) {
-    return null;
+      results.push({
+        engine,
+        suite: suite.id,
+        ...result,
+      });
+    }
   }
 
-  return {
-    total: Number(totalMatches.at(-1)[1]),
-    passed: Number(passedMatches.at(-1)[1]),
-    failed: Number(failedMatches.at(-1)[1]),
-  };
-}
-
-function runSuite(browserName, suite) {
-  printHeading(`${browserName.toUpperCase()} — ${suite.id}`);
-
-  const result = executeChild([__filename, "--suite", browserName, suite.id]);
-
-  printChildOutput(result);
-
-  if (result.error) {
-    recordResult(browserName, suite.id, "BLOCKED", result.error.message);
-
-    return;
-  }
-
-  const output = [result.stdout ?? "", result.stderr ?? ""].join("\n");
-
-  const counts = parseTestCounts(output);
-
-  if (result.status !== 0) {
-    recordResult(browserName, suite.id, "FAIL", `Process exited with status ${result.status}`);
-
-    return;
-  }
-
-  if (!counts) {
-    recordResult(browserName, suite.id, "FAIL", "Expected test summary was not found");
-
-    return;
-  }
-
-  if (
-    counts.total !== suite.expectedTests ||
-    counts.passed !== suite.expectedTests ||
-    counts.failed !== 0
-  ) {
-    recordResult(
-      browserName,
-      suite.id,
-      "FAIL",
-      `${counts.passed}/${counts.total} passed; ` +
-        `${counts.failed} failed; ` +
-        `expected ${suite.expectedTests} tests`,
-    );
-
-    return;
-  }
-
-  recordResult(browserName, suite.id, "PASS", `${counts.passed}/${counts.total} tests passed`);
-}
-
-function printSummary() {
-  printHeading("CROSS-BROWSER REGRESSION SUMMARY");
+  console.log("\nCROSS-BROWSER REGRESSION SUMMARY");
 
   for (const result of results) {
-    console.log(
-      `${result.status.padEnd(8)} | ` +
-        `${result.browser.padEnd(9)} | ` +
-        `${result.suite.padEnd(10)} | ` +
-        result.detail,
-    );
+    console.log(`${result.status} | ${result.engine} | ${result.suite} | ${result.detail}`);
   }
+
+  const expected = engines.length * suites.length;
+
+  const expectedScenarios = engines.length * suites.reduce((sum, suite) => sum + suite.expected, 0);
 
   const passed = results.filter((result) => result.status === "PASS").length;
 
@@ -256,68 +196,33 @@ function printSummary() {
 
   const blocked = results.filter((result) => result.status === "BLOCKED").length;
 
-  const expected = BROWSERS.length * SUITES.length;
+  const scenarios = results.reduce((sum, result) => sum + result.passed, 0);
 
-  console.log("");
   console.log(`Expected suite executions: ${expected}`);
+
   console.log(`Recorded suite executions: ${results.length}`);
+
   console.log(`Passed suites: ${passed}`);
   console.log(`Failed suites: ${failed}`);
   console.log(`Blocked suites: ${blocked}`);
 
+  console.log(`Accepted scenarios: ${scenarios}/${expectedScenarios}`);
+
   const success =
-    results.length === expected && passed === expected && failed === 0 && blocked === 0;
+    results.length === expected &&
+    passed === expected &&
+    failed === 0 &&
+    blocked === 0 &&
+    scenarios === expectedScenarios;
 
   console.log(`FINAL RESULT: ${success ? "PASS" : "NOT ACCEPTED"}`);
 
   process.exitCode = success ? 0 : 1;
 }
 
-function main() {
-  printHeading("PORTFOLIO CROSS-BROWSER REGRESSION VALIDATION");
-
-  console.log(`Generated: ${new Date().toISOString()}`);
-  console.log("Target: http://localhost:3000");
-
-  for (const browserName of BROWSERS) {
-    printHeading(`${browserName.toUpperCase()} PREFLIGHT`);
-
-    const preflightResult = runBrowserPreflight(browserName);
-
-    if (!preflightResult.passed) {
-      for (const suite of SUITES) {
-        recordResult(browserName, suite.id, "BLOCKED", preflightResult.detail);
-      }
-
-      continue;
-    }
-
-    console.log(`PASS: ${preflightResult.detail}`);
-
-    for (const suite of SUITES) {
-      runSuite(browserName, suite);
-    }
-  }
-
-  printSummary();
-}
-
-const [, , mode, browserName, suiteId] = process.argv;
-
-if (mode && !BROWSERS.includes(browserName)) {
-  console.error(`Unsupported browser: ${browserName}`);
-
-  process.exitCode = 1;
-} else if (mode === "--preflight") {
-  preflight(browserName).catch((error) => {
+Promise.resolve()
+  .then(main)
+  .catch((error) => {
     console.error(error);
     process.exitCode = 1;
   });
-} else if (mode === "--suite") {
-  runSuiteChild(browserName, suiteId);
-} else if (mode) {
-  console.error(`Unsupported mode: ${mode}`);
-  process.exitCode = 1;
-} else {
-  main();
-}

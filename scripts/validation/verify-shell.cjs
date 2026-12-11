@@ -1,10 +1,28 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { chromium, expect } = require("@playwright/test");
+const { expect } = require("@playwright/test");
+
+const {
+  resolveBaseURL,
+  verifyApplication,
+  launchValidationBrowser,
+  verifyBrowserIdentity,
+  observePageHealth,
+  verifyScenarioCounts,
+} = require("./browser-runtime.cjs");
+
 const { runIsolatedAccessibility } = require("./accessibility-runner.cjs");
 
-const BASE_URL = process.env.PORTFOLIO_TEST_URL || "http://localhost:3000";
+/* ==================================================
+   VALIDATION CONFIGURATION
+================================================== */
+
+const SUITE_NAME = "SHELL";
+
+const EXPECTED_SCENARIOS = 30;
+
+const BASE_URL = resolveBaseURL();
 
 const TIMEOUT = 8000;
 
@@ -28,9 +46,15 @@ const results = [];
 
 let browser;
 
+let suiteIdentity;
+
 expect.configure({
   timeout: TIMEOUT,
 });
+
+/* ==================================================
+   LOGGING
+================================================== */
 
 function heading(title) {
   console.log("");
@@ -38,6 +62,10 @@ function heading(title) {
   console.log(title);
   console.log("========================================");
 }
+
+/* ==================================================
+   APPLICATION LOCATORS
+================================================== */
 
 function sidebar(page) {
   return page.locator(".portfolio-sidebar");
@@ -65,6 +93,10 @@ function closeMenuButton(page) {
   });
 }
 
+/* ==================================================
+   APPLICATION READINESS
+================================================== */
+
 async function waitForHydration(page) {
   await expect(page.locator('.theme-switcher[data-hydrated="true"]')).toBeVisible({
     timeout: TIMEOUT,
@@ -88,7 +120,13 @@ async function openApplication(page) {
   await waitForHydration(page);
 }
 
+/* ==================================================
+   BROWSER CONTEXT
+================================================== */
+
 async function createContext(options = {}) {
+  assert.ok(browser, "Validation browser is unavailable.");
+
   const context = await browser.newContext({
     viewport: DESKTOP_VIEWPORT,
     colorScheme: "dark",
@@ -101,6 +139,107 @@ async function createContext(options = {}) {
 
   return context;
 }
+
+/* ==================================================
+   PAGE HEALTH MONITORING
+================================================== */
+
+function monitorContext(context) {
+  const monitoredPages = new Map();
+
+  const runtimeErrors = [];
+
+  function monitorPage(page) {
+    if (monitoredPages.has(page)) {
+      return;
+    }
+
+    const health = observePageHealth(page);
+
+    monitoredPages.set(page, health);
+
+    page.on("pageerror", (error) => {
+      runtimeErrors.push(error.message);
+    });
+
+    page.on("console", (message) => {
+      if (message.type() === "error") {
+        runtimeErrors.push(message.text());
+      }
+    });
+  }
+
+  context.on("page", monitorPage);
+
+  for (const page of context.pages()) {
+    monitorPage(page);
+  }
+
+  function assertHealthy() {
+    assert.ok(monitoredPages.size > 0, "No browser pages were monitored.");
+
+    for (const health of monitoredPages.values()) {
+      health.assertHealthy();
+    }
+  }
+
+  return {
+    runtimeErrors,
+    assertHealthy,
+    monitorPage,
+  };
+}
+
+/* ==================================================
+   APPLICATION SHELL PREFLIGHT
+================================================== */
+
+async function verifyShellPreflight() {
+  const context = await createContext();
+
+  const monitoring = monitorContext(context);
+
+  try {
+    const page = await context.newPage();
+
+    monitoring.monitorPage(page);
+
+    await openApplication(page);
+
+    await expect(
+      page.getByRole("heading", {
+        name: "Upetha Laksiluni",
+        exact: true,
+      }),
+    ).toBeVisible();
+
+    await expect(page.locator(".portfolio-app-shell")).toBeVisible();
+
+    await expect(page.locator(".portfolio-header")).toBeVisible();
+
+    await expect(page.locator("main#main-content")).toHaveCount(1);
+
+    await expect(sidebar(page)).toBeVisible();
+
+    monitoring.assertHealthy();
+
+    assert.equal(monitoring.runtimeErrors.length, 0, monitoring.runtimeErrors.join("\n"));
+
+    console.log("PASS: Portfolio homepage loaded.");
+
+    console.log("PASS: Application shell available.");
+
+    console.log("PASS: Theme hydration completed.");
+
+    console.log("PASS: Preflight page health.");
+  } finally {
+    await context.close();
+  }
+}
+
+/* ==================================================
+   MOBILE NAVIGATION HELPERS
+================================================== */
 
 async function openMobileDrawer(page) {
   await page.setViewportSize(MOBILE_VIEWPORT);
@@ -120,6 +259,10 @@ async function expectDrawerClosed(page) {
   await expect(mobileMenuButton(page)).toHaveAttribute("aria-expanded", "false");
 }
 
+/* ==================================================
+   THEME HELPERS
+================================================== */
+
 async function selectTheme(page, theme) {
   await page
     .getByRole("button", {
@@ -130,6 +273,10 @@ async function selectTheme(page, theme) {
 
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme.toLowerCase());
 }
+
+/* ==================================================
+   RESPONSIVE LAYOUT HELPERS
+================================================== */
 
 async function expectSidebarWidth(page, expectedWidth) {
   await expect
@@ -153,6 +300,8 @@ async function expectNoOverflow(page) {
     document: document.documentElement.scrollWidth,
   }));
 
+  assert.ok(dimensions.viewport > 0, "Invalid viewport dimensions.");
+
   assert.ok(
     dimensions.document <= dimensions.viewport + 1,
 
@@ -162,62 +311,78 @@ async function expectNoOverflow(page) {
   return dimensions;
 }
 
+/* ==================================================
+   ISOLATED ACCESSIBILITY INTEGRATION
+================================================== */
+
 async function runAccessibilityAudit(page, scenarioId) {
-  const engineName = page.context().browser()?.browserType().name();
+  const activeBrowser = page.context().browser();
 
-  assert.ok(engineName, "Unable to determine the actual browser engine.");
+  assert.ok(activeBrowser, "Unable to determine the active browser.");
 
-  const result = runIsolatedAccessibility(engineName, scenarioId);
+  const identity = verifyBrowserIdentity(activeBrowser, suiteIdentity.engine);
+
+  const result = runIsolatedAccessibility(identity.engine, scenarioId);
+
+  assert.equal(result.browser, identity.engine);
+
+  assert.equal(result.scenario, scenarioId);
 
   assert.equal(result.status, "PASS");
+
   assert.equal(result.violations, 0);
+
+  assert.equal(result.exitCode, 0);
+
+  console.log(`      Accessibility accepted: ${scenarioId} | ${identity.engine}`);
 }
+
+/* ==================================================
+   ISOLATED SCENARIO RUNNER
+================================================== */
 
 async function runTest(id, description, callback) {
   let context;
+
   let page;
 
-  const runtimeErrors = [];
+  let monitoring;
+
+  let failure;
 
   try {
     context = await createContext();
 
+    monitoring = monitorContext(context);
+
     page = await context.newPage();
 
-    page.on("pageerror", (error) => {
-      runtimeErrors.push(error.message);
-    });
-
-    page.on("console", (message) => {
-      if (message.type() === "error") {
-        runtimeErrors.push(message.text());
-      }
-    });
+    monitoring.monitorPage(page);
 
     await openApplication(page);
 
     await callback({
       page,
       context,
-      runtimeErrors,
+      runtimeErrors: monitoring.runtimeErrors,
     });
 
-    results.push({
-      id,
-      description,
-      passed: true,
-    });
+    monitoring.assertHealthy();
 
-    console.log(`PASS: ${id} | ${description}`);
+    /*
+     * SH-030 intentionally navigates to an HTTP 404 page.
+     * Browser console resource errors may therefore be
+     * expected for that scenario.
+     *
+     * Uncaught JavaScript errors and page crashes are
+     * still enforced by shared page health monitoring.
+     */
+
+    if (id !== "SH-030") {
+      assert.equal(monitoring.runtimeErrors.length, 0, monitoring.runtimeErrors.join("\n"));
+    }
   } catch (error) {
-    results.push({
-      id,
-      description,
-      passed: false,
-      error: error.message,
-    });
-
-    console.log(`FAIL: ${id} | ${description}`);
+    failure = error;
 
     console.log(`      ${error.message}`);
 
@@ -251,13 +416,60 @@ async function runTest(id, description, callback) {
       }
     }
 
-    console.log("      Runtime errors:", JSON.stringify(runtimeErrors));
+    console.log("      Runtime errors:", JSON.stringify(monitoring?.runtimeErrors ?? []));
   } finally {
     if (context) {
-      await context.close();
+      try {
+        await context.close();
+      } catch (cleanupError) {
+        console.log("      Context cleanup failed:", cleanupError.message);
+
+        failure = failure || cleanupError;
+      }
     }
   }
+
+  if (failure) {
+    results.push({
+      id,
+      description,
+      passed: false,
+      error: failure.message,
+    });
+
+    console.log(`FAIL: ${id} | ${description}`);
+
+    return;
+  }
+
+  results.push({
+    id,
+    description,
+    passed: true,
+  });
+
+  console.log(`PASS: ${id} | ${description}`);
 }
+
+/* ==================================================
+   BROWSER CLEANUP
+================================================== */
+
+async function closeValidationBrowser() {
+  if (!browser) {
+    return;
+  }
+
+  await browser.close();
+
+  browser = undefined;
+
+  console.log("PASS: Validation browser closed.");
+}
+
+/* ==================================================
+   MAIN VALIDATION
+================================================== */
 
 async function main() {
   heading("PORTFOLIO APPLICATION SHELL VALIDATION");
@@ -268,21 +480,29 @@ async function main() {
 
   console.log(`Operation timeout: ${TIMEOUT}ms`);
 
+  console.log(`Suite: ${SUITE_NAME}`);
+
+  console.log(`Expected scenarios: ${EXPECTED_SCENARIOS}`);
+
+  /* ----------------------------------------------
+     1. ENVIRONMENT PREFLIGHT
+  ---------------------------------------------- */
+
   heading("1. ENVIRONMENT PREFLIGHT");
 
-  const response = await fetch(BASE_URL, {
-    signal: AbortSignal.timeout(TIMEOUT),
-  });
+  await verifyApplication(BASE_URL);
 
-  assert.equal(response.status, 200, "Application unavailable.");
+  browser = await launchValidationBrowser();
 
-  browser = await chromium.launch({
-    headless: true,
-  });
+  suiteIdentity = verifyBrowserIdentity(browser);
 
-  console.log("PASS: Application available.");
+  console.log(`PASS: ${suiteIdentity.engine} launched successfully.`);
 
-  console.log(`PASS: ${browser.browserType().name()} launched.`);
+  await verifyShellPreflight();
+
+  /* ----------------------------------------------
+     2. DESKTOP APPLICATION SHELL
+  ---------------------------------------------- */
 
   heading("2. DESKTOP APPLICATION SHELL");
 
@@ -440,6 +660,10 @@ async function main() {
       assert.equal(await item.evaluate((element) => element.tabIndex), -1);
     }
   });
+
+  /* ----------------------------------------------
+     3. MOBILE NAVIGATION
+  ---------------------------------------------- */
 
   heading("3. MOBILE NAVIGATION");
 
@@ -614,6 +838,10 @@ async function main() {
     assert.equal(new URL(page.url()).pathname, "/");
   });
 
+  /* ----------------------------------------------
+     4. RESPONSIVE LAYOUT
+  ---------------------------------------------- */
+
   heading("4. RESPONSIVE LAYOUT");
 
   await runTest("SH-020", "Responsive horizontal overflow", async ({ page }) => {
@@ -648,6 +876,10 @@ async function main() {
 
     await expect(mobileMenuButton(page)).toBeHidden();
   });
+
+  /* ----------------------------------------------
+     5. ACCESSIBILITY AND LINKS
+  ---------------------------------------------- */
 
   heading("5. ACCESSIBILITY AND LINKS");
 
@@ -717,6 +949,10 @@ async function main() {
 
     await runAccessibilityAudit(page, "SH-027");
   });
+
+  /* ----------------------------------------------
+     6. STABILITY AND COMPATIBILITY
+  ---------------------------------------------- */
 
   heading("6. STABILITY AND COMPATIBILITY");
 
@@ -800,7 +1036,13 @@ async function main() {
     await expect(sidebar(page)).toBeVisible();
 
     await expect(page.locator(".portfolio-footer")).toHaveCount(1);
+
+    console.log("      Expected HTTP 404 response verified.");
   });
+
+  /* ----------------------------------------------
+     7. FINAL ACCEPTANCE SUMMARY
+  ---------------------------------------------- */
 
   heading("7. FINAL SHELL VALIDATION SUMMARY");
 
@@ -808,13 +1050,17 @@ async function main() {
 
   const failed = results.length - passed;
 
+  const passRate = results.length > 0 ? ((passed / results.length) * 100).toFixed(2) : "0.00";
+
+  console.log(`Expected tests: ${EXPECTED_SCENARIOS}`);
+
   console.log(`Total tests: ${results.length}`);
 
   console.log(`Passed: ${passed}`);
 
   console.log(`Failed: ${failed}`);
 
-  console.log(`Pass rate: ${((passed / results.length) * 100).toFixed(2)}%`);
+  console.log(`Pass rate: ${passRate}%`);
 
   if (failed > 0) {
     heading("FAILED TESTS");
@@ -828,29 +1074,64 @@ async function main() {
     }
   }
 
-  const successful = results.length === 30 && failed === 0;
+  /*
+   * Validate the exact scenario inventory.
+   */
+
+  const expectedIds = Array.from(
+    { length: EXPECTED_SCENARIOS },
+    (_, index) => `SH-${String(index + 1).padStart(3, "0")}`,
+  );
+
+  const actualIds = results.map((result) => result.id);
+
+  assert.deepEqual(actualIds, expectedIds, "Shell scenario inventory mismatch.");
+
+  verifyScenarioCounts(results.length, passed, failed, EXPECTED_SCENARIOS);
+
+  /*
+   * Successful acceptance must only be emitted
+   * after browser cleanup has completed.
+   */
+
+  await closeValidationBrowser();
+
+  const suiteResult = {
+    suite: SUITE_NAME,
+    engine: suiteIdentity.engine,
+    version: suiteIdentity.version,
+    total: results.length,
+    passed,
+    failed,
+  };
 
   console.log("");
 
-  console.log(`FINAL RESULT: ${successful ? "PASS" : "FAIL"}`);
+  console.log(`SUITE_RESULT ${JSON.stringify(suiteResult)}`);
 
-  process.exitCode = successful ? 0 : 1;
+  console.log("FINAL RESULT: PASS");
+
+  process.exitCode = 0;
 }
 
-main()
-  .catch((error) => {
-    heading("VALIDATION ABORTED");
+/* ==================================================
+   EXECUTION AND FAILURE CLEANUP
+================================================== */
 
-    console.log(error.stack);
+main().catch(async (error) => {
+  heading("VALIDATION ABORTED");
 
-    console.log(`Tests executed: ${results.length}`);
+  console.log(error.stack || error.message);
 
-    console.log("FINAL RESULT: INCOMPLETE");
+  console.log(`Tests executed: ${results.length}`);
 
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    if (browser) {
-      await browser.close();
-    }
-  });
+  try {
+    await closeValidationBrowser();
+  } catch (cleanupError) {
+    console.log("Browser cleanup failed:", cleanupError.message);
+  }
+
+  console.log("FINAL RESULT: INCOMPLETE");
+
+  process.exitCode = 1;
+});

@@ -18,7 +18,7 @@ export default function Footer() {
       <div className="portfolio-footer-inner">
         <div className="footer-main">
           <div className="footer-identity">
-            <Link href="/" className="footer-brand">
+            <Link href="/" prefetch={false} className="footer-brand">
               <span className="footer-brand-mark" aria-hidden="true">
                 {SITE_CONFIG.identity.initials}
               </span>
@@ -37,12 +37,16 @@ export default function Footer() {
             <nav aria-label="Footer navigation">
               <ul className="footer-links">
                 <li>
-                  <Link href="/">Home</Link>
+                  <Link href="/" prefetch={false}>
+                    Home
+                  </Link>
                 </li>
 
                 {availableLinks.map((item) => (
                   <li key={item.id}>
-                    <Link href={item.href}>{item.label}</Link>
+                    <Link href={item.href} prefetch={item.href === "/" ? false : undefined}>
+                      {item.label}
+                    </Link>
                   </li>
                 ))}
               </ul>

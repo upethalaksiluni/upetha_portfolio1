@@ -39,7 +39,11 @@ export default function Breadcrumbs({ className }: BreadcrumbsProps) {
               )}
 
               {canNavigate && item.href ? (
-                <Link href={item.href} className="breadcrumbs-link">
+                <Link
+                  href={item.href}
+                  prefetch={item.href === "/" ? false : undefined}
+                  className="breadcrumbs-link"
+                >
                   {item.label}
                 </Link>
               ) : (

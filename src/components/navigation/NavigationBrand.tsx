@@ -29,6 +29,7 @@ export default function NavigationBrand({
   return (
     <Link
       href="/"
+      prefetch={false}
       className="navigation-brand"
       data-collapsed={collapsed}
       aria-label={accessibleName}

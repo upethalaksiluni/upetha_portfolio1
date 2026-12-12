@@ -24,14 +24,10 @@
 
   transition:
     color var(--duration-fast) var(--ease-standard),
-    background-color var(--duration-fast)
-      var(--ease-standard),
-    border-color var(--duration-fast)
-      var(--ease-standard),
-    transform var(--duration-fast)
-      var(--ease-standard),
-    box-shadow var(--duration-fast)
-      var(--ease-standard);
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
 }
 
 .button-primary {
@@ -138,10 +134,8 @@
 
   transition:
     color var(--duration-fast) var(--ease-standard),
-    background-color var(--duration-fast)
-      var(--ease-standard),
-    border-color var(--duration-fast)
-      var(--ease-standard);
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
 }
 
 .theme-option[data-active="true"] {
@@ -168,4 +162,23 @@
     gap: var(--space-1);
     padding-inline: var(--space-2);
   }
+}
+
+/* Keep the error recovery action geometrically stable. */
+.status-recovery-link {
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .button-primary.status-recovery-link:not(:disabled):hover {
+    transform: none;
+  }
+}
+
+.button-primary.status-recovery-link:active {
+  transform: none;
 }

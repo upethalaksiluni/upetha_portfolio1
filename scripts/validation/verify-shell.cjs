@@ -144,7 +144,7 @@ async function createContext(options = {}) {
    PAGE HEALTH MONITORING
 ================================================== */
 
-function monitorContext(context) {
+function monitorContext(context, scenarioId = "") {
   const monitoredPages = new Map();
 
   const runtimeErrors = [];
@@ -163,9 +163,28 @@ function monitorContext(context) {
     });
 
     page.on("console", (message) => {
-      if (message.type() === "error") {
-        runtimeErrors.push(message.text());
+      if (message.type() !== "error") {
+        return;
       }
+
+      const text = message.text();
+      const location = message.location();
+
+      const expectedMissingURL = new URL("/shell-validation-not-found", BASE_URL).href;
+
+      const expected404 =
+        scenarioId === "SH-030" &&
+        location.url === expectedMissingURL &&
+        /^(Failed to load resource: )?the server responded with a status of 404 \(Not Found\)$/i.test(
+          text,
+        );
+
+      if (expected404) {
+        console.log(`      Expected 404 console diagnostic: ${text}`);
+        return;
+      }
+
+      runtimeErrors.push(`${text} | URL: ${location.url || "unknown"}`);
     });
   }
 
@@ -353,7 +372,7 @@ async function runTest(id, description, callback) {
   try {
     context = await createContext();
 
-    monitoring = monitorContext(context);
+    monitoring = monitorContext(context, id);
 
     page = await context.newPage();
 
@@ -370,17 +389,10 @@ async function runTest(id, description, callback) {
     monitoring.assertHealthy();
 
     /*
-     * SH-030 intentionally navigates to an HTTP 404 page.
-     * Browser console resource errors may therefore be
-     * expected for that scenario.
-     *
-     * Uncaught JavaScript errors and page crashes are
-     * still enforced by shared page health monitoring.
+     * Every scenario must reject unexpected console errors.
+     * Only the explicitly classified 404 diagnostic is excluded.
      */
-
-    if (id !== "SH-030") {
-      assert.equal(monitoring.runtimeErrors.length, 0, monitoring.runtimeErrors.join("\n"));
-    }
+    assert.equal(monitoring.runtimeErrors.length, 0, monitoring.runtimeErrors.join("\n"));
   } catch (error) {
     failure = error;
 
@@ -1037,7 +1049,39 @@ async function main() {
 
     await expect(page.locator(".portfolio-footer")).toHaveCount(1);
 
+    await expect(page.locator("main#main-content")).toHaveCount(1);
+
+    await waitForHydration(page);
+
+    const recoveryLink = page.getByRole("link", {
+      name: "Back to Home",
+      exact: true,
+    });
+
+    await expect(recoveryLink).toBeVisible();
+    await expect(recoveryLink).toBeEnabled();
+    await expect(recoveryLink).toHaveAttribute("href", "/");
+
     console.log("      Expected HTTP 404 response verified.");
+
+    await recoveryLink.click();
+
+    await expect(page).toHaveURL(new URL("/", BASE_URL).href);
+
+    await expect(
+      page.getByRole("heading", {
+        name: "Upetha Laksiluni",
+        exact: true,
+      }),
+    ).toBeVisible();
+
+    await waitForHydration(page);
+
+    await expect(page.locator(".portfolio-header")).toBeVisible();
+
+    await expect(page.locator(".portfolio-footer")).toHaveCount(1);
+
+    console.log("      Recovery navigation and homepage hydration verified.");
   });
 
   /* ----------------------------------------------

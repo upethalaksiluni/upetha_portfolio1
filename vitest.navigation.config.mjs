@@ -5,9 +5,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   resolve: {
     alias: {
-      "@": fileURLToPath(
-        new URL("./src", import.meta.url),
-      ),
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
 
@@ -16,9 +14,7 @@ export default defineConfig({
 
     environment: "node",
 
-    include: [
-      "tests/unit/navigation.test.ts",
-    ],
+    include: ["tests/unit/navigation.test.ts"],
 
     clearMocks: true,
 

@@ -49,22 +49,22 @@ terminates with an incomplete result.
 
 ## 5. Automated Test Cases
 
-| ID | Test case | Expected result |
-|---|---|---|
-| TH-001 | Fresh browser context | Dark theme |
-| TH-002 | Select Light | Light theme |
-| TH-003 | Refresh page | Saved preference restored |
-| TH-004 | Select Dark | Dark theme |
-| TH-005 | System preference | OS preference applied |
-| TH-006 | Change OS preference | Theme updates automatically |
-| TH-007 | Multiple tabs | Theme preferences synchronize |
-| TH-008 | Keyboard activation | Enter and Space operate controls |
-| TH-009 | 320px viewport | No horizontal overflow |
-| TH-010 | Reduced motion | Animation duration reduced |
-| TH-011 | GitHub link | Correct URL and safe target attributes |
-| TH-012 | Homepage runtime | No captured browser errors |
-| TH-013 | Unknown route | HTTP 404 and preserved theme |
-| TH-014 | Restored browser state | Saved theme restored |
+| ID     | Test case              | Expected result                        |
+| ------ | ---------------------- | -------------------------------------- |
+| TH-001 | Fresh browser context  | Dark theme                             |
+| TH-002 | Select Light           | Light theme                            |
+| TH-003 | Refresh page           | Saved preference restored              |
+| TH-004 | Select Dark            | Dark theme                             |
+| TH-005 | System preference      | OS preference applied                  |
+| TH-006 | Change OS preference   | Theme updates automatically            |
+| TH-007 | Multiple tabs          | Theme preferences synchronize          |
+| TH-008 | Keyboard activation    | Enter and Space operate controls       |
+| TH-009 | 320px viewport         | No horizontal overflow                 |
+| TH-010 | Reduced motion         | Animation duration reduced             |
+| TH-011 | GitHub link            | Correct URL and safe target attributes |
+| TH-012 | Homepage runtime       | No captured browser errors             |
+| TH-013 | Unknown route          | HTTP 404 and preserved theme           |
+| TH-014 | Restored browser state | Saved theme restored                   |
 
 ## 6. Test Isolation
 

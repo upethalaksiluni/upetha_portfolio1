@@ -59,29 +59,20 @@ function main() {
     const entry = lockfile.packages[`node_modules/${name}`];
     const actual = entry?.version;
 
-    if (
-      actual === expected &&
-      lockedDependencies[name] === expected
-    ) {
+    if (actual === expected && lockedDependencies[name] === expected) {
       passed++;
 
       console.log(`PASS: ${name} | ${actual}`);
     } else {
       failed++;
 
-      console.log(
-        `FAIL: ${name} | Expected: ${expected} | Actual: ${actual ?? "MISSING"}`
-      );
+      console.log(`FAIL: ${name} | Expected: ${expected} | Actual: ${actual ?? "MISSING"}`);
     }
   }
 
-  const packages = Object.entries(lockfile.packages).filter(
-    ([name]) => name !== ""
-  );
+  const packages = Object.entries(lockfile.packages).filter(([name]) => name !== "");
 
-  const deprecatedPackages = packages.filter(
-    ([, entry]) => Boolean(entry.deprecated)
-  );
+  const deprecatedPackages = packages.filter(([, entry]) => Boolean(entry.deprecated));
 
   console.log("\nDEPRECATED PACKAGES\n");
 
@@ -94,15 +85,9 @@ function main() {
     console.log(`Reason: ${entry.deprecated}`);
   }
 
-  const lockfilePath = path.join(
-    projectRoot,
-    "package-lock.json"
-  );
+  const lockfilePath = path.join(projectRoot, "package-lock.json");
 
-  const hash = crypto
-    .createHash("sha256")
-    .update(fs.readFileSync(lockfilePath))
-    .digest("hex");
+  const hash = crypto.createHash("sha256").update(fs.readFileSync(lockfilePath)).digest("hex");
 
   console.log("\n========================================");
   console.log("VERIFICATION SUMMARY");
@@ -117,9 +102,7 @@ function main() {
 
   const success = failed === 0 && passed === 28;
 
-  console.log(
-    `FINAL RESULT: ${success ? "PASS" : "FAIL"}`
-  );
+  console.log(`FINAL RESULT: ${success ? "PASS" : "FAIL"}`);
 
   process.exitCode = success ? 0 : 1;
 }

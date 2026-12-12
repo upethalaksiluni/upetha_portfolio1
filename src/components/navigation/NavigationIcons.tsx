@@ -16,9 +16,7 @@ import {
 
 import { FaGithub } from "react-icons/fa6";
 
-import type {
-  NavigationIconName,
-} from "@/types/navigation";
+import type { NavigationIconName } from "@/types/navigation";
 
 const NAVIGATION_ICONS = {
   home: House,
@@ -50,10 +48,7 @@ const NAVIGATION_ICONS = {
   contact: Mail,
 
   privacy: FileText,
-} as const satisfies Record<
-  NavigationIconName,
-  unknown
->;
+} as const satisfies Record<NavigationIconName, unknown>;
 
 interface NavigationIconProps {
   readonly name: NavigationIconName;
@@ -63,19 +58,8 @@ interface NavigationIconProps {
   readonly className?: string;
 }
 
-export default function NavigationIcon({
-  name,
-  size = 20,
-  className,
-}: NavigationIconProps) {
+export default function NavigationIcon({ name, size = 20, className }: NavigationIconProps) {
   const Icon = NAVIGATION_ICONS[name];
 
-  return (
-    <Icon
-      size={size}
-      className={className}
-      aria-hidden="true"
-      focusable="false"
-    />
-  );
+  return <Icon size={size} className={className} aria-hidden="true" focusable="false" />;
 }

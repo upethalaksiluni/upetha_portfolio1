@@ -1,6 +1,4 @@
-import {
-  ALL_NAVIGATION_ITEMS,
-} from "@/config/navigation.config";
+import { ALL_NAVIGATION_ITEMS } from "@/config/navigation.config";
 
 import type {
   BreadcrumbItem,
@@ -9,103 +7,64 @@ import type {
   SidebarPreference,
 } from "@/types/navigation";
 
-export function normalizePathname(
-  pathname: string,
-): string {
-  const pathWithoutQuery =
-    pathname.split(/[?#]/, 1)[0] ?? "/";
+export function normalizePathname(pathname: string): string {
+  const pathWithoutQuery = pathname.split(/[?#]/, 1)[0] ?? "/";
 
-  const normalizedPath =
-    pathWithoutQuery.replace(/\/+$/, "");
+  const normalizedPath = pathWithoutQuery.replace(/\/+$/, "");
 
   return normalizedPath || "/";
 }
 
-export function isNavigationItemActive(
-  pathname: string,
-  item: NavigationItem,
-): boolean {
-  const currentPath =
-    normalizePathname(pathname);
+export function isNavigationItemActive(pathname: string, item: NavigationItem): boolean {
+  const currentPath = normalizePathname(pathname);
 
-  const targetPath =
-    normalizePathname(item.href);
+  const targetPath = normalizePathname(item.href);
 
-  if (
-    item.match === "exact" ||
-    targetPath === "/"
-  ) {
+  if (item.match === "exact" || targetPath === "/") {
     return currentPath === targetPath;
   }
 
-  return (
-    currentPath === targetPath ||
-    currentPath.startsWith(`${targetPath}/`)
+  return currentPath === targetPath || currentPath.startsWith(`${targetPath}/`);
+}
+
+export function getActiveNavigationItem(pathname: string): NavigationItem | undefined {
+  const matchingItems = ALL_NAVIGATION_ITEMS.filter((item) =>
+    isNavigationItemActive(pathname, item),
   );
+
+  return matchingItems.sort((first, second) => second.href.length - first.href.length)[0];
 }
 
-export function getActiveNavigationItem(
-  pathname: string,
-): NavigationItem | undefined {
-  const matchingItems =
-    ALL_NAVIGATION_ITEMS.filter((item) =>
-      isNavigationItemActive(pathname, item),
-    );
-
-  return matchingItems.sort(
-    (first, second) =>
-      second.href.length - first.href.length,
-  )[0];
-}
-
-export function getNavigationPageTitle(
-  pathname: string,
-): string {
-  const activeItem =
-    getActiveNavigationItem(pathname);
+export function getNavigationPageTitle(pathname: string): string {
+  const activeItem = getActiveNavigationItem(pathname);
 
   return activeItem?.label ?? "Portfolio";
 }
 
-export function isSidebarPreference(
-  value: unknown,
-): value is SidebarPreference {
-  return (
-    value === "expanded" ||
-    value === "collapsed"
-  );
+export function isSidebarPreference(value: unknown): value is SidebarPreference {
+  return value === "expanded" || value === "collapsed";
 }
 
-export function isNavigationItemAvailable(
-  item: NavigationItem,
-): boolean {
+export function isNavigationItemAvailable(item: NavigationItem): boolean {
   return item.availability === "available";
 }
 
-function formatPathSegment(
-  segment: string,
-): string {
+function formatPathSegment(segment: string): string {
   let decodedSegment = segment;
 
   try {
-    decodedSegment =
-      decodeURIComponent(segment);
+    decodedSegment = decodeURIComponent(segment);
   } catch {
     // Preserve malformed URL segments safely.
   }
 
   return decodedSegment
     .replace(/[-_]+/g, " ")
-    .replace(/\b\w/g, (character) =>
-      character.toUpperCase(),
-    );
+    .replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
-export function getBreadcrumbItems(
-  pathname: string,
-): readonly BreadcrumbItem[] {
-  const normalizedPath =
-    normalizePathname(pathname);
+export function getBreadcrumbItems(pathname: string): readonly BreadcrumbItem[] {
+  const normalizedPath = normalizePathname(pathname);
 
   if (normalizedPath === "/") {
     return [
@@ -122,8 +81,7 @@ export function getBreadcrumbItems(
     },
   ];
 
-  const activeItem =
-    getActiveNavigationItem(normalizedPath);
+  const activeItem = getActiveNavigationItem(normalizedPath);
 
   if (!activeItem) {
     breadcrumbs.push({
@@ -146,24 +104,16 @@ export function getBreadcrumbItems(
     href: activeItem.href,
   });
 
-  const remainingPath =
-    normalizedPath.slice(
-      activeItem.href.length,
-    );
+  const remainingPath = normalizedPath.slice(activeItem.href.length);
 
-  const segments = remainingPath
-    .split("/")
-    .filter(Boolean);
+  const segments = remainingPath.split("/").filter(Boolean);
 
-  let accumulatedPath: NavigationPath =
-    activeItem.href;
+  let accumulatedPath: NavigationPath = activeItem.href;
 
   segments.forEach((segment, index) => {
-    accumulatedPath =
-      `${accumulatedPath}/${segment}`;
+    accumulatedPath = `${accumulatedPath}/${segment}`;
 
-    const isLastSegment =
-      index === segments.length - 1;
+    const isLastSegment = index === segments.length - 1;
 
     breadcrumbs.push({
       label: formatPathSegment(segment),

@@ -43,11 +43,9 @@ export const SITE_CONFIG = {
   },
 
   metadata: {
-    defaultTitle:
-      "Upetha Laksiluni | Software Engineer",
+    defaultTitle: "Upetha Laksiluni | Software Engineer",
 
-    titleTemplate:
-      "%s | Upetha Laksiluni",
+    titleTemplate: "%s | Upetha Laksiluni",
 
     keywords: [
       "Upetha Laksiluni",

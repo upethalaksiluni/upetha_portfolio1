@@ -1,11 +1,6 @@
-export const THEME_PREFERENCES = [
-  "dark",
-  "light",
-  "system",
-] as const;
+export const THEME_PREFERENCES = ["dark", "light", "system"] as const;
 
-export type ThemePreference =
-  (typeof THEME_PREFERENCES)[number];
+export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 
 export type ResolvedTheme = "dark" | "light";
 

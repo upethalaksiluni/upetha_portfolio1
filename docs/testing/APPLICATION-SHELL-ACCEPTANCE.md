@@ -45,13 +45,13 @@ been implemented and validated:
 
 ## 3. Automated Validation Results
 
-| Test suite | Total | Passed | Failed |
-|---|---:|---:|---:|
-| Navigation unit tests | 41 | 41 | 0 |
-| Application shell tests | 30 | 30 | 0 |
-| Theme regression tests | 14 | 14 | 0 |
-| Mobile drawer regression tests | 10 | 10 | 0 |
-| Total | 95 | 95 | 0 |
+| Test suite                     | Total | Passed | Failed |
+| ------------------------------ | ----: | -----: | -----: |
+| Navigation unit tests          |    41 |     41 |      0 |
+| Application shell tests        |    30 |     30 |      0 |
+| Theme regression tests         |    14 |     14 |      0 |
+| Mobile drawer regression tests |    10 |     10 |      0 |
+| Total                          |    95 |     95 |      0 |
 
 Automated test pass rate: 100%.
 
@@ -80,13 +80,13 @@ foundation, not the final portfolio design.
 
 ## 5. Mobile Drawer Validation
 
-| Viewport | Navigation height | Content height |
-|---|---:|---:|
-| 320 x 568 | 386px | 846px |
-| 375 x 667 | 485px | 846px |
-| 390 x 844 | 662px | 846px |
-| 430 x 932 | 750px | 846px |
-| 768 x 1024 | 842px | 846px |
+| Viewport   | Navigation height | Content height |
+| ---------- | ----------------: | -------------: |
+| 320 x 568  |             386px |          846px |
+| 375 x 667  |             485px |          846px |
+| 390 x 844  |             662px |          846px |
+| 430 x 932  |             750px |          846px |
+| 768 x 1024 |             842px |          846px |
 
 All viewport scenarios passed in both themes.
 

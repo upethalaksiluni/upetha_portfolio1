@@ -46,48 +46,48 @@
 
 ## 2. Technology Baseline
 
-| Technology | Version |
-|---|---|
-| Node.js | 26.15.0 |
-| npm | 11.21.3 |
-| Next.js | 16.5.1 |
-| React | 19.3.1 |
-| React DOM | 19.3.1 |
-| TypeScript | 6.0.3 |
-| Motion | 15.0.2 |
-| Three.js | 0.187.0 |
-| React Three Fiber | 9.8.2 |
-| React Three Drei | 10.7.9 |
-| Lucide React | 1.89.0 |
-| React Icons | 5.7.0 |
-| Zod | 4.6.7 |
-| ESLint | 9.39.5 |
-| Prettier | 3.10.2 |
-| Vitest | 5.1.2 |
-| Playwright | 1.65.2 |
+| Technology        | Version |
+| ----------------- | ------- |
+| Node.js           | 26.15.0 |
+| npm               | 11.21.3 |
+| Next.js           | 16.5.1  |
+| React             | 19.3.1  |
+| React DOM         | 19.3.1  |
+| TypeScript        | 6.0.3   |
+| Motion            | 15.0.2  |
+| Three.js          | 0.187.0 |
+| React Three Fiber | 9.8.2   |
+| React Three Drei  | 10.7.9  |
+| Lucide React      | 1.89.0  |
+| React Icons       | 5.7.0   |
+| Zod               | 4.6.7   |
+| ESLint            | 9.39.5  |
+| Prettier          | 3.10.2  |
+| Vitest            | 5.1.2   |
+| Playwright        | 1.65.2  |
 
 ---
 
 ## 3. Verified Development Results
 
-| Verification | Result |
-|---|---|
-| Workspace creation | PASS |
-| Application configuration | PASS |
-| Initial source file creation | PASS |
-| Strict dependency resolution | PASS |
-| Direct dependency verification | 28/28 PASS |
-| Dependency installation | PASS |
-| Installed packages | 494 |
-| Full dependency audit | 0 vulnerabilities reported |
-| Production dependency audit | 0 vulnerabilities reported |
-| Icon export verification | 8/8 PASS |
-| TypeScript validation | PASS |
-| ESLint validation | PASS |
-| Production build | PASS |
-| Development server startup | PASS |
-| Homepage HTTP response | 200 |
-| Unknown route HTTP response | 404 |
+| Verification                   | Result                     |
+| ------------------------------ | -------------------------- |
+| Workspace creation             | PASS                       |
+| Application configuration      | PASS                       |
+| Initial source file creation   | PASS                       |
+| Strict dependency resolution   | PASS                       |
+| Direct dependency verification | 28/28 PASS                 |
+| Dependency installation        | PASS                       |
+| Installed packages             | 494                        |
+| Full dependency audit          | 0 vulnerabilities reported |
+| Production dependency audit    | 0 vulnerabilities reported |
+| Icon export verification       | 8/8 PASS                   |
+| TypeScript validation          | PASS                       |
+| ESLint validation              | PASS                       |
+| Production build               | PASS                       |
+| Development server startup     | PASS                       |
+| Homepage HTTP response         | 200                        |
+| Unknown route HTTP response    | 404                        |
 
 ### Lockfile Integrity
 
@@ -106,32 +106,32 @@ SHA256:
 
 ## 4. Development Phase Register
 
-| Phase | Description | Status |
-|---|---|---|
-| 00 | Requirements engineering | Ongoing |
-| 01 | Environment and architecture | Nearly complete |
-| 02 | Information architecture | Ongoing |
-| 03 | UI/UX design system | Ongoing |
-| 04 | Application initialization | Completed |
-| 05 | Git and configuration | Ongoing |
-| 06 | Global CSS and themes | Ongoing |
-| 07 | Layout and navigation | Pending |
-| 08 | Intro animation and 3D core | Pending |
-| 09 | Hero and About | Pending |
-| 10 | Experience and contributions | Pending |
-| 11 | Professional skills | Pending |
-| 12 | Projects and galleries | Pending |
-| 13 | Research | Pending |
-| 14 | Education and credentials | Pending |
-| 15 | GitHub integration | Pending |
-| 16 | Services, contact and CVs | Pending |
-| 17 | Extensible content management | Pending |
-| 18 | SEO and accessibility | Pending |
-| 19 | Performance and security | Pending |
-| 20 | Comprehensive testing | Pending |
-| 21 | CI/CD and documentation | Pending |
-| 22 | Deployment | Pending |
-| 23 | Final acceptance | Pending |
+| Phase | Description                   | Status          |
+| ----- | ----------------------------- | --------------- |
+| 00    | Requirements engineering      | Ongoing         |
+| 01    | Environment and architecture  | Nearly complete |
+| 02    | Information architecture      | Ongoing         |
+| 03    | UI/UX design system           | Ongoing         |
+| 04    | Application initialization    | Completed       |
+| 05    | Git and configuration         | Ongoing         |
+| 06    | Global CSS and themes         | Ongoing         |
+| 07    | Layout and navigation         | Pending         |
+| 08    | Intro animation and 3D core   | Pending         |
+| 09    | Hero and About                | Pending         |
+| 10    | Experience and contributions  | Pending         |
+| 11    | Professional skills           | Pending         |
+| 12    | Projects and galleries        | Pending         |
+| 13    | Research                      | Pending         |
+| 14    | Education and credentials     | Pending         |
+| 15    | GitHub integration            | Pending         |
+| 16    | Services, contact and CVs     | Pending         |
+| 17    | Extensible content management | Pending         |
+| 18    | SEO and accessibility         | Pending         |
+| 19    | Performance and security      | Pending         |
+| 20    | Comprehensive testing         | Pending         |
+| 21    | CI/CD and documentation       | Pending         |
+| 22    | Deployment                    | Pending         |
+| 23    | Final acceptance              | Pending         |
 
 ---
 

@@ -28,15 +28,7 @@
   --shadow-md: 0 12px 32px rgb(0 0 0 / 25%);
   --shadow-lg: 0 24px 64px rgb(0 0 0 / 35%);
 
-  --gradient-primary: linear-gradient(
-    135deg,
-    #38bdf8,
-    #818cf8
-  );
+  --gradient-primary: linear-gradient(135deg, #38bdf8, #818cf8);
 
-  --gradient-innovation: linear-gradient(
-    135deg,
-    #38bdf8,
-    #2dd4bf
-  );
+  --gradient-innovation: linear-gradient(135deg, #38bdf8, #2dd4bf);
 }

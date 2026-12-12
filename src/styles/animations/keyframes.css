@@ -31,13 +31,11 @@
 }
 
 .animate-fade-in {
-  animation: fade-in var(--duration-enter)
-    var(--ease-enter) both;
+  animation: fade-in var(--duration-enter) var(--ease-enter) both;
 }
 
 .animate-fade-in-up {
-  animation: fade-in-up var(--duration-enter)
-    var(--ease-enter) both;
+  animation: fade-in-up var(--duration-enter) var(--ease-enter) both;
 }
 
 .animate-spin {

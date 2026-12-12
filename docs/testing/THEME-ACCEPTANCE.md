@@ -29,22 +29,22 @@ The implemented theme system supports:
 
 ## 3. Functional Validation Results
 
-| Test ID | Functionality | Result |
-|---|---|---|
-| TH-001 | Default dark theme | PASS |
-| TH-002 | Light theme selection | PASS |
-| TH-003 | Refresh persistence | PASS |
-| TH-004 | Dark theme selection | PASS |
-| TH-005 | System preference detection | PASS |
-| TH-006 | OS preference synchronization | PASS |
-| TH-007 | Cross-tab synchronization | PASS |
-| TH-008 | Keyboard activation | PASS |
-| TH-009 | Mobile horizontal overflow | PASS |
-| TH-010 | Reduced-motion support | PASS |
-| TH-011 | GitHub profile link | PASS |
-| TH-012 | Homepage runtime errors | PASS |
-| TH-013 | Custom 404 theme persistence | PASS |
-| TH-014 | Saved browser state restoration | PASS |
+| Test ID | Functionality                   | Result |
+| ------- | ------------------------------- | ------ |
+| TH-001  | Default dark theme              | PASS   |
+| TH-002  | Light theme selection           | PASS   |
+| TH-003  | Refresh persistence             | PASS   |
+| TH-004  | Dark theme selection            | PASS   |
+| TH-005  | System preference detection     | PASS   |
+| TH-006  | OS preference synchronization   | PASS   |
+| TH-007  | Cross-tab synchronization       | PASS   |
+| TH-008  | Keyboard activation             | PASS   |
+| TH-009  | Mobile horizontal overflow      | PASS   |
+| TH-010  | Reduced-motion support          | PASS   |
+| TH-011  | GitHub profile link             | PASS   |
+| TH-012  | Homepage runtime errors         | PASS   |
+| TH-013  | Custom 404 theme persistence    | PASS   |
+| TH-014  | Saved browser state restoration | PASS   |
 
 ## 4. Validation Summary
 

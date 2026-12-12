@@ -15,27 +15,17 @@ export type NavigationIconName =
   | "contact"
   | "privacy";
 
-export type NavigationGroupId =
-  | "overview"
-  | "engineering"
-  | "professional"
-  | "connect";
+export type NavigationGroupId = "overview" | "engineering" | "professional" | "connect";
 
 export type NavigationItemId = NavigationIconName;
 
 export type NavigationPath = `/${string}`;
 
-export type NavigationMatchMode =
-  | "exact"
-  | "prefix";
+export type NavigationMatchMode = "exact" | "prefix";
 
-export type NavigationAvailability =
-  | "available"
-  | "planned";
+export type NavigationAvailability = "available" | "planned";
 
-export type SidebarPreference =
-  | "expanded"
-  | "collapsed";
+export type SidebarPreference = "expanded" | "collapsed";
 
 export interface NavigationItem {
   readonly id: NavigationItemId;
@@ -68,9 +58,7 @@ export interface NavigationContextValue {
 
   readonly isMobileNavigationOpen: boolean;
 
-  readonly setSidebarPreference: (
-    preference: SidebarPreference,
-  ) => void;
+  readonly setSidebarPreference: (preference: SidebarPreference) => void;
 
   readonly toggleSidebar: () => void;
 

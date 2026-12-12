@@ -1,14 +1,9 @@
-import type {
-  NavigationGroup,
-  NavigationItem,
-  SidebarPreference,
-} from "@/types/navigation";
+import type { NavigationGroup, NavigationItem, SidebarPreference } from "@/types/navigation";
 
 export const NAVIGATION_CONFIG = {
   storageKey: "upetha-portfolio-sidebar",
 
-  defaultSidebarPreference:
-    "expanded" as SidebarPreference,
+  defaultSidebarPreference: "expanded" as SidebarPreference,
 
   desktopBreakpoint: 1024,
 
@@ -20,11 +15,9 @@ export const NAVIGATION_CONFIG = {
 
   headerHeight: 72,
 
-  mobileNavigationId:
-    "portfolio-mobile-navigation",
+  mobileNavigationId: "portfolio-mobile-navigation",
 
-  desktopNavigationId:
-    "portfolio-desktop-navigation",
+  desktopNavigationId: "portfolio-desktop-navigation",
 
   mainContentId: "main-content",
 } as const;
@@ -49,8 +42,7 @@ export const NAVIGATION_GROUPS = [
         label: "About",
         href: "/about",
         icon: "about",
-        description:
-          "Professional background and engineering interests.",
+        description: "Professional background and engineering interests.",
         match: "prefix",
         availability: "planned",
       },
@@ -59,8 +51,7 @@ export const NAVIGATION_GROUPS = [
         label: "Experience",
         href: "/experience",
         icon: "experience",
-        description:
-          "Professional employment and industry experience.",
+        description: "Professional employment and industry experience.",
         match: "prefix",
         availability: "planned",
       },
@@ -69,8 +60,7 @@ export const NAVIGATION_GROUPS = [
         label: "Skills",
         href: "/skills",
         icon: "skills",
-        description:
-          "Technical and multidisciplinary professional skills.",
+        description: "Technical and multidisciplinary professional skills.",
         match: "prefix",
         availability: "planned",
       },
@@ -87,8 +77,7 @@ export const NAVIGATION_GROUPS = [
         label: "Projects",
         href: "/projects",
         icon: "projects",
-        description:
-          "Software engineering projects and case studies.",
+        description: "Software engineering projects and case studies.",
         match: "prefix",
         availability: "planned",
       },
@@ -97,8 +86,7 @@ export const NAVIGATION_GROUPS = [
         label: "Contributions",
         href: "/contributions",
         icon: "contributions",
-        description:
-          "Professional engineering contributions.",
+        description: "Professional engineering contributions.",
         match: "prefix",
         availability: "planned",
       },
@@ -107,8 +95,7 @@ export const NAVIGATION_GROUPS = [
         label: "Research",
         href: "/research",
         icon: "research",
-        description:
-          "Academic research and technology innovation.",
+        description: "Academic research and technology innovation.",
         match: "prefix",
         availability: "planned",
       },
@@ -117,8 +104,7 @@ export const NAVIGATION_GROUPS = [
         label: "GitHub",
         href: "/github",
         icon: "github",
-        description:
-          "Public repositories and development activity.",
+        description: "Public repositories and development activity.",
         match: "prefix",
         availability: "planned",
       },
@@ -135,8 +121,7 @@ export const NAVIGATION_GROUPS = [
         label: "Education",
         href: "/education",
         icon: "education",
-        description:
-          "Academic qualifications and education.",
+        description: "Academic qualifications and education.",
         match: "prefix",
         availability: "planned",
       },
@@ -145,8 +130,7 @@ export const NAVIGATION_GROUPS = [
         label: "Credentials",
         href: "/credentials",
         icon: "credentials",
-        description:
-          "Certifications and professional development.",
+        description: "Certifications and professional development.",
         match: "prefix",
         availability: "planned",
       },
@@ -155,8 +139,7 @@ export const NAVIGATION_GROUPS = [
         label: "Leadership",
         href: "/leadership",
         icon: "leadership",
-        description:
-          "Leadership and collaborative experience.",
+        description: "Leadership and collaborative experience.",
         match: "prefix",
         availability: "planned",
       },
@@ -165,8 +148,7 @@ export const NAVIGATION_GROUPS = [
         label: "Services",
         href: "/services",
         icon: "services",
-        description:
-          "Professional technology services and capabilities.",
+        description: "Professional technology services and capabilities.",
         match: "prefix",
         availability: "planned",
       },
@@ -183,8 +165,7 @@ export const NAVIGATION_GROUPS = [
         label: "Resume",
         href: "/resume",
         icon: "resume",
-        description:
-          "Professional CVs and career documents.",
+        description: "Professional CVs and career documents.",
         match: "prefix",
         availability: "planned",
       },
@@ -193,8 +174,7 @@ export const NAVIGATION_GROUPS = [
         label: "Contact",
         href: "/contact",
         icon: "contact",
-        description:
-          "Professional communication and opportunities.",
+        description: "Professional communication and opportunities.",
         match: "prefix",
         availability: "planned",
       },
@@ -202,40 +182,29 @@ export const NAVIGATION_GROUPS = [
   },
 ] as const satisfies readonly NavigationGroup[];
 
-export const NAVIGATION_ITEMS: readonly NavigationItem[] =
-  NAVIGATION_GROUPS.flatMap(
-    (group): readonly NavigationItem[] => group.items,
-  );
+export const NAVIGATION_ITEMS: readonly NavigationItem[] = NAVIGATION_GROUPS.flatMap(
+  (group): readonly NavigationItem[] => group.items,
+);
 
 export const PRIVACY_NAVIGATION_ITEM = {
   id: "privacy",
   label: "Privacy",
   href: "/privacy",
   icon: "privacy",
-  description:
-    "Portfolio privacy and information handling.",
+  description: "Portfolio privacy and information handling.",
   match: "exact",
   availability: "planned",
 } as const satisfies NavigationItem;
 
-export const FOOTER_NAVIGATION_ITEMS:
-  readonly NavigationItem[] = [
-    ...NAVIGATION_ITEMS.filter((item) =>
-      [
-        "about",
-        "projects",
-        "research",
-        "services",
-        "resume",
-        "contact",
-      ].includes(item.id),
-    ),
+export const FOOTER_NAVIGATION_ITEMS: readonly NavigationItem[] = [
+  ...NAVIGATION_ITEMS.filter((item) =>
+    ["about", "projects", "research", "services", "resume", "contact"].includes(item.id),
+  ),
 
-    PRIVACY_NAVIGATION_ITEM,
-  ];
+  PRIVACY_NAVIGATION_ITEM,
+];
 
-export const ALL_NAVIGATION_ITEMS:
-  readonly NavigationItem[] = [
-    ...NAVIGATION_ITEMS,
-    PRIVACY_NAVIGATION_ITEM,
-  ];
+export const ALL_NAVIGATION_ITEMS: readonly NavigationItem[] = [
+  ...NAVIGATION_ITEMS,
+  PRIVACY_NAVIGATION_ITEM,
+];

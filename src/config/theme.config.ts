@@ -1,7 +1,4 @@
-import type {
-  ResolvedTheme,
-  ThemePreference,
-} from "@/types/theme";
+import type { ResolvedTheme, ThemePreference } from "@/types/theme";
 
 export const THEME_CONFIG = {
   storageKey: "upetha-portfolio-theme",
@@ -17,19 +14,14 @@ export const THEME_CONFIG = {
   preferenceAttribute: "data-theme-preference",
 } as const;
 
-export function isThemePreference(
-  value: unknown,
-): value is ThemePreference {
-  return (
-    value === "dark" ||
-    value === "light" ||
-    value === "system"
-  );
+export function isThemePreference(value: unknown): value is ThemePreference {
+  return value === "dark" || value === "light" || value === "system";
 }
 
 export const THEME_INITIALIZATION_SCRIPT = `
 (function () {
   var config = ${JSON.stringify(THEME_CONFIG)};
+
   var preference = config.defaultPreference;
 
   try {
@@ -48,12 +40,31 @@ export const THEME_INITIALIZATION_SCRIPT = `
     // Storage may be unavailable.
   }
 
-  var resolvedTheme = preference;
+  var resolvedTheme = config.defaultResolvedTheme;
 
-  if (preference === "system") {
-    resolvedTheme = window.matchMedia(config.mediaQuery).matches
-      ? "dark"
-      : "light";
+  if (preference === "dark" || preference === "light") {
+    resolvedTheme = preference;
+  } else if (preference === "system") {
+    try {
+      if (typeof window.matchMedia === "function") {
+        var mediaQuery = window.matchMedia(
+          config.mediaQuery
+        );
+
+        var matches = mediaQuery
+          ? mediaQuery.matches
+          : undefined;
+
+        if (typeof matches === "boolean") {
+          resolvedTheme = matches
+            ? "dark"
+            : "light";
+        }
+      }
+    } catch (error) {
+      // Preserve the configured fallback theme.
+      resolvedTheme = config.defaultResolvedTheme;
+    }
   }
 
   document.documentElement.setAttribute(

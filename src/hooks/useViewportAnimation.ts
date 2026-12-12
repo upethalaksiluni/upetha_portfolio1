@@ -3,16 +3,35 @@
 import { useEffect, useRef } from "react";
 
 import { ANIMATION_CONFIG } from "@/config/animation.config";
+
 import { useAnimation } from "@/hooks/useAnimation";
+
 import { useHydrated } from "@/hooks/useHydrated";
 
 interface ViewportAnimationOptions {
   readonly threshold?: number;
 }
 
+interface DisconnectableObserver {
+  disconnect(): void;
+}
+
 const REVEAL_ANIMATION_PREFIX = "portfolio-reveal-";
 
 const COMPLETION_BUFFER_MS = 150;
+
+/**
+ * Disconnect an observer without interrupting
+ * the remaining cleanup operations.
+ */
+function safelyDisconnect(observer: DisconnectableObserver | null): void {
+  try {
+    observer?.disconnect();
+  } catch {
+    // Browser observer cleanup is best-effort.
+    // Lifecycle guards prevent stale callbacks.
+  }
+}
 
 function normalizeThreshold(value: number): number {
   if (!Number.isFinite(value)) {
@@ -67,29 +86,35 @@ function parseCssTime(value: string): number {
 }
 
 function getAnimationCompletionTime(element: HTMLElement): number {
-  const styles = window.getComputedStyle(element);
+  try {
+    const styles = window.getComputedStyle(element);
 
-  const names = styles.animationName.split(",").map((name) => name.trim());
+    const names = styles.animationName.split(",").map((name) => name.trim());
 
-  const durations = styles.animationDuration.split(",").map(parseCssTime);
+    const durations = styles.animationDuration.split(",").map(parseCssTime);
 
-  const delays = styles.animationDelay.split(",").map(parseCssTime);
+    const delays = styles.animationDelay.split(",").map(parseCssTime);
 
-  let maximumTime = 0;
+    let maximumTime = 0;
 
-  names.forEach((name, index) => {
-    if (!name.startsWith(REVEAL_ANIMATION_PREFIX)) {
-      return;
-    }
+    names.forEach((name, index) => {
+      if (!name.startsWith(REVEAL_ANIMATION_PREFIX)) {
+        return;
+      }
 
-    const duration = durations[index % durations.length] ?? 0;
+      const duration = durations[index % durations.length] ?? 0;
 
-    const delay = delays[index % delays.length] ?? 0;
+      const delay = delays[index % delays.length] ?? 0;
 
-    maximumTime = Math.max(maximumTime, duration + delay);
-  });
+      maximumTime = Math.max(maximumTime, duration + delay);
+    });
 
-  return Math.max(maximumTime, 0);
+    return Math.max(maximumTime, 0);
+  } catch {
+    // Complete immediately if animation timing
+    // cannot be determined.
+    return 0;
+  }
 }
 
 export function useViewportAnimation<T extends HTMLElement = HTMLDivElement>({
@@ -118,15 +143,7 @@ export function useViewportAnimation<T extends HTMLElement = HTMLDivElement>({
       return;
     }
 
-    if (!canAnimate) {
-      hasCompleted.current = true;
-
-      element.dataset.animationState = "complete";
-
-      return;
-    }
-
-    if (typeof IntersectionObserver === "undefined") {
+    if (!canAnimate || typeof IntersectionObserver !== "function") {
       hasCompleted.current = true;
 
       element.dataset.animationState = "complete";
@@ -136,7 +153,17 @@ export function useViewportAnimation<T extends HTMLElement = HTMLDivElement>({
 
     const requestedThreshold = normalizeThreshold(threshold);
 
-    let effectiveThreshold = getEffectiveThreshold(element, requestedThreshold);
+    let effectiveThreshold = requestedThreshold;
+
+    try {
+      effectiveThreshold = getEffectiveThreshold(element, requestedThreshold);
+    } catch {
+      hasCompleted.current = true;
+
+      element.dataset.animationState = "complete";
+
+      return;
+    }
 
     let disposed = false;
 
@@ -156,14 +183,26 @@ export function useViewportAnimation<T extends HTMLElement = HTMLDivElement>({
       }
     }
 
-    function disconnectObservers(): void {
-      observer?.disconnect();
+    function disconnectIntersectionObserver(): void {
+      const currentObserver = observer;
 
       observer = null;
 
-      resizeObserver?.disconnect();
+      safelyDisconnect(currentObserver);
+    }
+
+    function disconnectResizeObserver(): void {
+      const currentObserver = resizeObserver;
 
       resizeObserver = null;
+
+      safelyDisconnect(currentObserver);
+    }
+
+    function disconnectObservers(): void {
+      disconnectIntersectionObserver();
+
+      disconnectResizeObserver();
 
       window.removeEventListener("resize", handleResize);
     }
@@ -176,24 +215,29 @@ export function useViewportAnimation<T extends HTMLElement = HTMLDivElement>({
       element?.removeEventListener("focusin", handleFocus);
     }
 
+    /**
+     * Completion must always restore static,
+     * accessible content.
+     */
     function complete(): void {
       hasCompleted.current = true;
+
+      if (element) {
+        element.dataset.animationState = "complete";
+      }
 
       clearCompletionTimer();
 
       disconnectObservers();
 
       removeElementListeners();
-
-      if (element) {
-        element.dataset.animationState = "complete";
-      }
     }
 
     function handleAnimationCompletion(event: AnimationEvent): void {
       if (
         disposed ||
         event.target !== element ||
+        typeof event.animationName !== "string" ||
         !event.animationName.startsWith(REVEAL_ANIMATION_PREFIX)
       ) {
         return;
@@ -246,41 +290,50 @@ export function useViewportAnimation<T extends HTMLElement = HTMLDivElement>({
       }, completionTime + COMPLETION_BUFFER_MS);
     }
 
+    /**
+     * Create or replace the intersection observer.
+     *
+     * Failure results in immediate static content.
+     */
     function observeElement(): void {
       if (disposed || hasStarted || hasCompleted.current || !element) {
         return;
       }
 
-      observer?.disconnect();
+      disconnectIntersectionObserver();
 
-      const currentObserver = new IntersectionObserver(
-        (entries) => {
-          if (disposed || hasStarted || hasCompleted.current || observer !== currentObserver) {
-            return;
-          }
-
-          for (const entry of entries) {
-            if (
-              entry.target !== element ||
-              !entry.isIntersecting ||
-              entry.intersectionRatio < effectiveThreshold
-            ) {
-              continue;
+      try {
+        const currentObserver = new IntersectionObserver(
+          (entries) => {
+            if (disposed || hasStarted || hasCompleted.current || observer !== currentObserver) {
+              return;
             }
 
-            activate();
+            for (const entry of entries) {
+              if (
+                entry.target !== element ||
+                !entry.isIntersecting ||
+                entry.intersectionRatio < effectiveThreshold
+              ) {
+                continue;
+              }
 
-            break;
-          }
-        },
-        {
-          threshold: effectiveThreshold,
-        },
-      );
+              activate();
 
-      observer = currentObserver;
+              break;
+            }
+          },
+          {
+            threshold: effectiveThreshold,
+          },
+        );
 
-      currentObserver.observe(element);
+        observer = currentObserver;
+
+        currentObserver.observe(element);
+      } catch {
+        complete();
+      }
     }
 
     function handleResize(): void {
@@ -288,7 +341,15 @@ export function useViewportAnimation<T extends HTMLElement = HTMLDivElement>({
         return;
       }
 
-      const nextThreshold = getEffectiveThreshold(element, requestedThreshold);
+      let nextThreshold: number;
+
+      try {
+        nextThreshold = getEffectiveThreshold(element, requestedThreshold);
+      } catch {
+        complete();
+
+        return;
+      }
 
       if (Math.abs(nextThreshold - effectiveThreshold) < 0.000001) {
         return;
@@ -297,6 +358,26 @@ export function useViewportAnimation<T extends HTMLElement = HTMLDivElement>({
       effectiveThreshold = nextThreshold;
 
       observeElement();
+    }
+
+    function dispose(): void {
+      if (disposed) {
+        return;
+      }
+
+      disposed = true;
+
+      clearCompletionTimer();
+
+      disconnectObservers();
+
+      removeElementListeners();
+
+      if (hasStarted && element) {
+        hasCompleted.current = true;
+
+        element.dataset.animationState = "complete";
+      }
     }
 
     element.addEventListener("animationend", handleAnimationCompletion);
@@ -308,36 +389,48 @@ export function useViewportAnimation<T extends HTMLElement = HTMLDivElement>({
     if (element.contains(document.activeElement)) {
       complete();
 
-      return;
+      return dispose;
     }
 
     observeElement();
+
+    /**
+     * Do not register additional resources after
+     * intersection observation has failed.
+     */
+    if (hasCompleted.current || hasStarted) {
+      return dispose;
+    }
 
     window.addEventListener("resize", handleResize, {
       passive: true,
     });
 
-    if (typeof ResizeObserver !== "undefined") {
-      resizeObserver = new ResizeObserver(handleResize);
+    /**
+     * ResizeObserver is an optional enhancement.
+     *
+     * Window resize adaptation remains available
+     * if construction or observation fails.
+     */
+    if (typeof ResizeObserver === "function") {
+      try {
+        const currentResizeObserver = new ResizeObserver(() => {
+          if (disposed || hasCompleted.current || resizeObserver !== currentResizeObserver) {
+            return;
+          }
 
-      resizeObserver.observe(element);
+          handleResize();
+        });
+
+        resizeObserver = currentResizeObserver;
+
+        currentResizeObserver.observe(element);
+      } catch {
+        disconnectResizeObserver();
+      }
     }
 
-    return () => {
-      disposed = true;
-
-      clearCompletionTimer();
-
-      disconnectObservers();
-
-      removeElementListeners();
-
-      if (hasStarted) {
-        hasCompleted.current = true;
-
-        element.dataset.animationState = "complete";
-      }
-    };
+    return dispose;
   }, [isHydrated, canAnimate, threshold]);
 
   return {

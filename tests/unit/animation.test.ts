@@ -101,21 +101,57 @@ describe("Animation preference validation", () => {
     expect(isAnimationPreference(preference)).toBe(true);
   });
 
-  const invalidPreferences: unknown[] = [
-    undefined,
-    null,
-    "",
-    "full",
-    "normal",
-    "SYSTEM",
-    "invalid",
-    0,
-    true,
-    {},
-    [],
+  const invalidPreferences: Array<{
+    label: string;
+    preference: unknown;
+  }> = [
+    {
+      label: "undefined",
+      preference: undefined,
+    },
+    {
+      label: "null",
+      preference: null,
+    },
+    {
+      label: "empty string",
+      preference: "",
+    },
+    {
+      label: "full",
+      preference: "full",
+    },
+    {
+      label: "normal",
+      preference: "normal",
+    },
+    {
+      label: "uppercase SYSTEM",
+      preference: "SYSTEM",
+    },
+    {
+      label: "invalid string",
+      preference: "invalid",
+    },
+    {
+      label: "number zero",
+      preference: 0,
+    },
+    {
+      label: "boolean true",
+      preference: true,
+    },
+    {
+      label: "empty object",
+      preference: {},
+    },
+    {
+      label: "empty array",
+      preference: [],
+    },
   ];
 
-  it.each(invalidPreferences)("rejects invalid preference %j", (preference) => {
+  it.each(invalidPreferences)("rejects invalid preference: $label", ({ preference }) => {
     expect(isAnimationPreference(preference)).toBe(false);
   });
 });

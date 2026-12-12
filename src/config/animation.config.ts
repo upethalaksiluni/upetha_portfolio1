@@ -103,9 +103,25 @@ export const ANIMATION_INITIALIZATION_SCRIPT = `
     // Animation preferences remain usable without storage.
   }
 
-  var systemReduced = window.matchMedia(
-    config.mediaQuery
-  ).matches;
+  var systemReduced = true;
+
+  try {
+    if (typeof window.matchMedia === "function") {
+      var mediaQuery = window.matchMedia(
+        config.mediaQuery
+      );
+
+      if (
+        mediaQuery &&
+        typeof mediaQuery.matches === "boolean"
+      ) {
+        systemReduced = mediaQuery.matches;
+      }
+    }
+  } catch (error) {
+    // Prefer reduced motion when browser capability is uncertain.
+    systemReduced = true;
+  }
 
   var motion = "full";
 
